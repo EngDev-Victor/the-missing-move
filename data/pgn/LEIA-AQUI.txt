@@ -1,0 +1,11 @@
+COLOQUE SEUS ARQUIVOS .PGN AQUI
+===============================
+
+1. Baixe suas partidas do Chess.com (veja LEIA-ME.txt, passo 0).
+2. Salve os arquivos dentro desta pasta (data\pgn).
+   Pode ser um ou varios .pgn: o programa junta sozinho.
+3. De duplo clique em RODAR.bat na pasta principal.
+
+Ou arraste o arquivo .pgn direto para cima do RODAR.bat.
+
+Nao e preciso renomear nada. O programa le todos os .pgn desta pasta.

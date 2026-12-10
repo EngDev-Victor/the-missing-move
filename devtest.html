@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>devtest</title></head>
+<body>
+<pre id="out">loading</pre>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+const FILES = [
+  "app/__init__.py",
+  "app/coach/__init__.py",
+  "app/coach/lessons.py",
+  "app/core/__init__.py",
+  "app/core/config.py",
+  "app/engine/__init__.py",
+  "app/engine/eval_utils.py",
+  "app/engine/wrapper.py",
+  "app/features/__init__.py",
+  "app/features/see.py",
+  "app/classify/__init__.py",
+  "app/classify/taxonomy.py",
+  "app/classify/attribution.py",
+  "app/classify/classifier.py",
+  "app/pipeline/__init__.py",
+  "app/pipeline/evaluate.py",
+  "app/aggregate/__init__.py",
+  "app/aggregate/patterns.py",
+  "app/score/__init__.py",
+  "app/score/tmm.py",
+  "app/report/__init__.py",
+  "app/report/render.py",
+  "app/report/templates/report.html.j2",
+  "app/server/__init__.py",
+  "app/server/db.py",
+  "app/server/ingest.py",
+  "app/server/analysis.py",
+  "app/server/sync.py",
+  "app/server/aggregate.py",
+  "app/server/api.py",
+  "app/server/main.py",
+  "app/cli.py"
+];
+
+const PY = `
+import json, os, sys, traceback, io, contextlib
+from pathlib import Path
+
+out = {"steps": [], "ok": False}
+
+def step(name, fn):
+    try:
+        val = fn()
+        out["steps"].append({"step": name, "ok": True, "info": val})
+        return val
+    except Exception as exc:
+        out["steps"].append({
+            "step": name, "ok": False,
+            "error": type(exc).__name__ + ": " + str(exc),
+            "trace": traceback.format_exc()[-3000:],
+        })
+        raise
+
+try:
+    os.chdir("/proj")
+    sys.path.insert(0, "/proj")
+
+    # 1. Compila TODOS os arquivos, inclusive os que dependem de FastAPI.
+    def compile_all():
+        names = []
+        for root, _, files in os.walk("/proj/app"):
+            for name in files:
+                if name.endswith(".py"):
+                    path = Path(root) / name
+                    src = path.read_text(encoding="utf-8")
+                    compile(src, str(path), "exec")
+                    names.append(str(path).replace("/proj/", ""))
+        return {"compiled": len(names)}
+    step("compileall", compile_all)
+
+    import chess
+    from app.engine.wrapper import EngineResult
+    from app.server import db as appdb
+
+    appdb.DB_PATH = Path("/tmp/tmm-test.db")
+    appdb.DB_PATH.unlink(missing_ok=True)
+    step("db init", lambda: appdb.init_db())
+
+    # 2. Importa PGN de teste.
+    from app.cli import HANG_TEST_PGN, SELFTEST_PGN
+    from app.server import ingest
+    result = step("ingest pgn", lambda: ingest.ingest_pgn(HANG_TEST_PGN, username="TestPlayer"))
+    assert result["new"] == 1, result
+
+    # 3. Analisa com um engine de teste que devolve um melhor lance.
+    class TestEngine:
+        version = "test"
+        def __init__(self, table):
+            self.table = table
+        def eval_position(self, board):
+            cp, mate, best = self.table.get(board.fen(), (0, None, None))
+            return EngineResult(cp, mate, best, [best] if best else [])
+        def close(self):
+            pass
+
+    from app.pipeline.evaluate import parse_games
+    game = next(parse_games(HANG_TEST_PGN))
+    board = game.board()
+    table = {}
+    for node in game.mainline():
+        move = node.move
+        if move is None:
+            continue
+        after = board.copy(stack=False)
+        after.push(move)
+        cp = 0
+        if after.piece_at(chess.E5) and after.piece_at(chess.E5).piece_type == chess.KNIGHT:
+            cp = -300
+        best = None
+        if board.turn == chess.WHITE and board.fullmove_number == 3:
+            best = chess.Move.from_uci("b1c3")
+        else:
+            legal = list(board.legal_moves)
+            best = legal[0] if legal else None
+        table[board.fen()] = (cp if board.turn == chess.BLACK else 0, None, best)
+        board = after
+    # posicao depois de Nxe5 vale -300 para as brancas
+    after_nxe5 = chess.Board()
+    for san in ["e4", "e5", "Nf3", "Nc6", "Nxe5"]:
+        after_nxe5.push_san(san)
+    table[after_nxe5.fen()] = (-300, None, None)
+
+    from app.server import analysis
+    game_id = appdb.query_games(limit=1)[0][0]["id"]
+    stats = step("analyze game", lambda: analysis.analyze_game(game_id, engine=TestEngine(table)))
+    assert stats["events"] >= 1, stats
+    assert stats["drills"] >= 1, stats
+
+    # 4. Agregacoes das telas.
+    dash = step("dashboard", lambda: __import__("app.server.aggregate", fromlist=["dashboard_payload"]).dashboard_payload())
+    assert dash["empty"] is False and dash["games"] == 1, dash.get("games")
+    pats = step("patterns", lambda: __import__("app.server.aggregate", fromlist=["patterns_payload"]).patterns_payload())
+    assert len(pats["patterns"]) >= 1, pats
+    opens = step("openings", lambda: __import__("app.server.aggregate", fromlist=["openings_payload"]).openings_payload())
+    assert opens["games"] == 1, opens
+    prog = step("progress", lambda: __import__("app.server.aggregate", fromlist=["progress_payload"]).progress_payload())
+    assert len(prog["points"]) == 1, prog
+    review = step("review", lambda: __import__("app.server.aggregate", fromlist=["review_payload"]).review_payload(game_id))
+    assert review["game"]["id"] == game_id and len(review["moves"]) > 0, review.get("stats")
+
+    # 5. Treino: resposta errada e certa.
+    drill_pack = step("drills", lambda: __import__("app.server.aggregate", fromlist=["drills_payload"]).drills_payload())
+    assert len(drill_pack["drills"]) >= 1, drill_pack
+    drill = drill_pack["drills"][0]
+    agg = __import__("app.server.aggregate", fromlist=["answer_drill"])
+    wrong = step("drill errado", lambda: agg.answer_drill(drill["id"], "a2a4"))
+    assert wrong["correct"] is False and wrong["next_due"], wrong
+    right = step("drill certo", lambda: agg.answer_drill(drill["id"], "b1c3"))
+    assert right["correct"] is True and right["streak"] == 1, right
+    assert "Stockfish" in right["lesson"]["why"] or "motor" in right["lesson"]["why"], right["lesson"]
+
+    # 6. Detector/lesson do garfo de cavalo rei+torre.
+    from app.classify.classifier import classify_move
+    from app.coach.lessons import build_lesson
+    fork_board = chess.Board("r3k2r/ppp2ppp/8/8/8/4n3/PPP2PPP/R3K2R w KQkq - 0 1")
+    played = fork_board.parse_san("h3")
+    after = fork_board.copy(stack=False)
+    after.push(played)
+    classified = classify_move(
+        ply=1, move_number=1, mover=chess.WHITE,
+        board_before=fork_board, move=played, board_after=after,
+        cp_best_white=20, cp_played_white=-600, mate_best_white=None,
+        pv_after=[chess.Move.from_uci("e3c2")], phase="meio-jogo",
+        clock_seconds=12.0,
+    )
+    assert classified is not None and classified.motif == "knight_fork_king_rook", (
+        classified.tags if classified else None, classified.motif if classified else None
+    )
+    lesson = build_lesson({
+        "primary_tag": classified.primary_tag, "tags": classified.tags,
+        "motif": classified.motif, "severity": classified.severity,
+        "wp_loss": classified.wp_loss, "evidence": classified.evidence,
+        "san": "h3", "best_san": "Kf1", "best_uci": "e1f1",
+        "pv_san": "1... Nc2+", "phase": "meio-jogo", "clock_seconds": 12.0,
+        "move_number": 14, "fen_before": fork_board.fen(),
+    })
+    assert "Garfo de cavalo" in lesson["headline"], lesson
+    assert "torre" in lesson["why"].lower(), lesson["why"]
+
+    # 7. Exportacao do relatorio antigo.
+    html = step("export report", lambda: __import__("app.server.aggregate", fromlist=["export_report"]).export_report())
+    assert "The Missing Move" in html, "relatorio vazio"
+
+    out["ok"] = True
+except Exception as exc:
+    out["fatal"] = type(exc).__name__ + ": " + str(exc)
+    out["trace"] = traceback.format_exc()[-4000:]
+
+json.dumps(out)
+`;
+
+async function main() {
+  const out = document.getElementById("out");
+  try {
+    const py = await loadPyodide();
+    out.textContent = "pyodide ok; instalando pacotes...";
+    await py.loadPackage(["jinja2", "micropip"]);
+    out.textContent = "jinja2 ok; instalando python-chess...";
+    await py.pyimport("micropip").install(["chess"]);
+    out.textContent = "pacotes ok; baixando fontes...";
+    for (const file of FILES) {
+      const resp = await fetch(file, { cache: "no-store" });
+      if (!resp.ok) throw new Error("fetch " + file + " -> " + resp.status);
+      const src = await resp.text();
+      const parts = file.split("/");
+      const dir = parts.slice(0, -1).join("/");
+      if (dir) py.FS.mkdirTree("/proj/" + dir);
+      py.FS.writeFile("/proj/" + file, src);
+    }
+    py.FS.mkdirTree("/proj/data");
+    out.textContent = "rodando testes...";
+    const result = JSON.parse(py.runPython(PY));
+    window.__result = result;
+    const lines = [];
+    for (const s of result.steps) {
+      lines.push((s.ok ? "OK   " : "FAIL ") + s.step + " :: " + JSON.stringify(s.info ?? s.error));
+      if (!s.ok) lines.push(s.trace);
+    }
+    out.textContent = "DONE ok=" + result.ok + "\n" + lines.join("\n") + (result.trace ? "\nFATAL " + result.fatal + "\n" + result.trace : "");
+  } catch (e) {
+    window.__result = { fatal: String(e) };
+    out.textContent = "DONE ok=false\nFATAL " + String(e);
+  }
+}
+main();
+</script>
+</body>
+</html>

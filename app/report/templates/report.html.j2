@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Missing Move — {{ player }}</title>
+<style>
+  :root {
+    --ink: #16180f;
+    --muted: #6b6f66;
+    --line: #e3e4dd;
+    --bg: #f7f7f4;
+    --card: #ffffff;
+    --accent: #1f6f43;
+    --warn: #a63d1f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 20px 80px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+  header { margin-bottom: 28px; }
+  h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 14px; }
+  h2 { font-size: 17px; margin: 40px 0 8px; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 26px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .card .v { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; margin-top: 2px; }
+  .card .h { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar { height: 7px; background: #ecece6; border-radius: 4px; overflow: hidden; min-width: 90px; }
+  .fill { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .gain { color: var(--accent); font-weight: 600; }
+  .loss { color: var(--warn); }
+  ol.insights { padding-left: 22px; margin: 0; }
+  ol.insights li { margin: 10px 0; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #eef1ea; color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  .note { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 14px 16px; font-size: 13px; color: var(--muted); }
+  .note b { color: var(--ink); }
+  a { color: var(--accent); }
+  .foot { margin-top: 34px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 700px) {
+    .cards { grid-template-columns: 1fr; }
+    .bar { min-width: 50px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>The Missing Move</h1>
+    <div class="sub">
+      {{ player }} · {{ games }} partidas · {{ time_control }} ·
+      {{ date_from }} → {{ date_to }}
+      {% if rating_start and rating_current %} · rating {{ rating_start }} → {{ rating_current }}{% endif %}
+    </div>
+  </header>
+
+  <div class="cards">
+    <div class="card">
+      <div class="k">Índice TMM</div>
+      <div class="v">{{ score.tmm_index }}</div>
+      <div class="h">50 = mediana da sua faixa</div>
+    </div>
+    <div class="card">
+      <div class="k">Ganho estimado</div>
+      <div class="v">+{{ score.rating_gain }}</div>
+      <div class="h">se corrigir os erros abaixo</div>
+    </div>
+    <div class="card">
+      <div class="k">Rating potencial</div>
+      <div class="v">{{ score.rating_potential }}</div>
+      <div class="h">
+        {% if score.rating_range and (score.rating_range[1] - score.rating_range[0]) > 0 %}
+          faixa de amostragem {{ score.rating_range[0] }}–{{ score.rating_range[1] }}
+        {% else %}
+          amostra insuficiente para faixa
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <h2>Gravidade dos erros</h2>
+  <p class="lead">Cada lance acima do limite recebe uma gravidade pela perda de chance de vitória.</p>
+  <div class="cards">
+    <div class="card">
+      <div class="k">Erros graves</div>
+      <div class="v">{{ severity.blunder }}</div>
+      <div class="h">perda de 20% ou mais</div>
+    </div>
+    <div class="card">
+      <div class="k">Erros</div>
+      <div class="v">{{ severity.mistake }}</div>
+      <div class="h">entre 10% e 20%</div>
+    </div>
+    <div class="card">
+      <div class="k">Imprecisões</div>
+      <div class="v">{{ severity.inaccuracy }}</div>
+      <div class="h">entre 5% e 10%</div>
+    </div>
+  </div>
+
+  {% if insights %}
+  <h2>O que está te segurando</h2>
+  <ol class="insights">
+    {% for item in insights %}
+    <li>{{ item.statement }} <span class="pill">n={{ item.n }}</span></li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
+  {% if plan %}
+  <h2>Plano de treino</h2>
+  <p class="lead">Na ordem em que mais devolve rating para você.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Prioridade</th>
+        <th>O que treinar</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in plan %}
+      <tr>
+        <td><b>{{ item.label }}</b><br><span class="sub">{{ (item.share * 100) | round(0) | int }}% do custo · {{ item.events }}x</span></td>
+        <td>{{ item.action }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2>Onde você perde pontos</h2>
+  <p class="lead">Custo medido em win-probability. A coluna de rating é uma estimativa do ganho ao reduzir aquele tipo de erro.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Tipo de erro</th>
+        <th class="num">Vezes</th>
+        <th>Peso no custo</th>
+        <th class="num">%</th>
+        <th class="num">Rating</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in score.by_category[:7] %}
+      <tr>
+        <td>{{ c.label }}</td>
+        <td class="num">{{ c.events }}</td>
+        <td><div class="bar"><div class="fill" style="width:{{ (c.share * 100) | round(1) }}%"></div></div></td>
+        <td class="num">{{ (c.share * 100) | round(0) | int }}%</td>
+        <td class="num gain">+{{ c.delta_rating | round(0) | int }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Quando os erros acontecem</h2>
+  <p class="lead">Custo por fase da partida. "Final" = poucas peças no tabuleiro.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Fase</th>
+        <th class="num">Custo</th>
+        <th>Peso</th>
+        <th class="num">%</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in phases %}
+      <tr>
+        <td>{{ p.phase }}</td>
+        <td class="num">{{ p.wp_loss }}</td>
+        <td><div class="bar"><div class="fill" style="width:{{ (p.share * 100) | round(1) }}%"></div></div></td>
+        <td class="num">{{ (p.share * 100) | round(0) | int }}%</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">Nenhum erro acima do limite foi encontrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Seu relógio</h2>
+  <p class="lead">Taxa de erro por tempo restante. Premoves são excluídos da conta.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Tempo no relógio</th>
+        <th class="num">Lances</th>
+        <th class="num">Erros</th>
+        <th class="num">Taxa</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in curve %}
+      <tr>
+        <td>{{ b.bucket }}</td>
+        <td class="num">{{ b.moves }}</td>
+        <td class="num">{{ b.errors }}</td>
+        <td class="num">{{ (b.error_rate * 100) | round(0) | int }}%</td>
+        <td><div class="bar"><div class="fill" style="width:{{ ((b.error_rate * 100) | round(1)) }}%"></div></div></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">Amostra pequena: menos de {{ 15 }} lances por faixa de tempo.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Erros mais caros</h2>
+  <p class="lead">Os lances que mais custaram win-probability nas partidas analisadas.</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Lance</th>
+        <th>Tipo</th>
+        <th class="num">Custo</th>
+        <th class="num">Relógio</th>
+        <th>Partida</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in top_errors %}
+      <tr>
+        <td><b>{{ e.move_number }}. {{ e.san }}</b></td>
+        <td>{{ e.label }}</td>
+        <td class="num loss">−{{ (e.wp_loss * 100) | round(0) | int }}%</td>
+        <td class="num">{% if e.clock is not none %}{{ e.clock | round(1) }}s{% else %}—{% endif %}</td>
+        <td>
+          {% if e.url %}<a href="{{ e.url }}">vs {{ e.opponent }}</a>{% else %}vs {{ e.opponent }}{% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">Nenhum erro acima do limite foi encontrado.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>Contexto</h2>
+  <table>
+    <tbody>
+      <tr><td>Derrotas</td><td class="num">{{ flags.losses }} de {{ flags.total }}</td></tr>
+      <tr><td>Derrotas no tempo</td><td class="num">{{ flags.flagged }}</td></tr>
+      <tr><td>Derrotas no tempo <b>estando ganho</b></td><td class="num">{{ flags.flagged_winning }}</td></tr>
+      <tr><td>Vitórias no tempo</td><td class="num">{{ flags.won_on_time }}</td></tr>
+      <tr><td>Posições ganhas (≥90% de vitória)</td><td class="num">{{ conversion.winning }}</td></tr>
+      <tr><td>Convertidas</td><td class="num">{{ conversion.won }}</td></tr>
+      <tr><td>Lances seus analisados</td><td class="num">{{ player_moves }}</td></tr>
+      <tr><td>Custo por partida (win-prob)</td><td class="num">{{ score.cost_wp_per_game }}</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Como ler este relatório</h2>
+  <div class="note">
+    <p><b>Custo</b> é perda de probabilidade de vitória, não centipawns. Perder 100 de avaliação numa posição
+    igual pesa mais do que perder 400 numa posição já perdida.</p>
+    <p><b>Ganho estimado</b> é uma projeção: parte do custo não é recuperável (erro forçado, posição já decidida,
+    pressão de tempo). O fator de recuperação por categoria e a conversão para rating são suposições
+    documentadas, não medições. Trate o número como ordem de grandeza.</p>
+    <p><b>Faixa</b> mostra apenas o ruído de amostragem (bootstrap sobre partidas). A incerteza do modelo é maior
+    que a da faixa.</p>
+    <p><b>Índice TMM</b>: 100 = perda de win-probability perto de zero; 50 = igual à mediana da sua faixa de rating.</p>
+  </div>
+
+  <div class="foot">
+    Gerado em {{ generated_at }} · engine {{ engine_label }} · profundidade {{ depth }} ·
+    taxonomia {{ taxonomy_version }} · {{ analysis_seconds }}s de análise
+  </div>
+</div>
+</body>
+</html>

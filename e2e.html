@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>e2e</title></head>
+<body>
+<pre id="out">loading</pre>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+const FILES = [
+  "app/__init__.py",
+  "app/core/__init__.py",
+  "app/core/config.py",
+  "app/engine/__init__.py",
+  "app/engine/eval_utils.py",
+  "app/engine/wrapper.py",
+  "app/features/__init__.py",
+  "app/features/see.py",
+  "app/classify/__init__.py",
+  "app/classify/taxonomy.py",
+  "app/classify/attribution.py",
+  "app/classify/classifier.py",
+  "app/pipeline/__init__.py",
+  "app/pipeline/evaluate.py",
+  "app/aggregate/__init__.py",
+  "app/aggregate/patterns.py",
+  "app/score/__init__.py",
+  "app/score/tmm.py",
+  "app/report/__init__.py",
+  "app/report/render.py",
+  "app/report/templates/report.html.j2",
+  "app/cli.py",
+  "scripts/bootstrap.py"
+];
+
+const PY = `
+import json, os, sys, traceback, io, contextlib
+from pathlib import Path
+
+out = {"steps": [], "ok": False}
+
+def step(name, fn):
+    try:
+        val = fn()
+        out["steps"].append({"step": name, "ok": True, "info": val})
+        return val
+    except Exception as exc:
+        out["steps"].append({
+            "step": name, "ok": False,
+            "error": type(exc).__name__ + ": " + str(exc),
+            "trace": traceback.format_exc()[-3000:],
+        })
+        raise
+
+try:
+    os.chdir("/proj")
+    sys.path.insert(0, "/proj")
+
+    def imports():
+        from app.engine.wrapper import FakeEngine
+        from app.pipeline.evaluate import parse_games, evaluate_game, player_color_of
+        from app.aggregate.patterns import build_report_data
+        from app.score.tmm import missing_move_score
+        from app.report.render import render_report
+        from app.cli import SELFTEST_PGN
+        return "imports ok"
+    step("imports", imports)
+
+    from app.engine.wrapper import FakeEngine
+    from app.pipeline.evaluate import parse_games, evaluate_game, player_color_of
+    from app.aggregate.patterns import build_report_data
+    from app.score.tmm import missing_move_score
+    from app.report.render import render_report
+    from app.cli import SELFTEST_PGN
+    from app.classify.classifier import classify_move
+    from app.features.see import material_threats, see_capture, fork_targets
+    from app.engine.eval_utils import wp_loss, win_prob, phase_of
+    import chess
+
+    def parse():
+        games = list(parse_games(SELFTEST_PGN))
+        assert len(games) == 3, "esperava 3 partidas, veio %d" % len(games)
+        return "%d partidas" % len(games)
+    step("parse_games", parse)
+
+    games = list(parse_games(SELFTEST_PGN))
+    engine = FakeEngine()
+    results = []
+    for g in games:
+        c = player_color_of(g, "TestPlayer")
+        if c is not None:
+            results.append(evaluate_game(g, engine, c))
+    engine.close()
+    step("evaluate_game", lambda: "%d partidas avaliadas, %d eventos" % (
+        len(results), sum(len(r["events"]) for r in results)))
+
+    data = build_report_data(results, "TestPlayer")
+    step("build_report_data", lambda: {
+        "games": data["games"],
+        "player_moves": data["player_moves"],
+        "acpl_wp": data["acpl_wp"],
+        "insights": len(data["insights"]),
+        "severity": data["severity"],
+        "curve_points": len(data["curve"]),
+        "flags": data["flags"],
+        "conversion": data["conversion"],
+        "top_errors": len(data["top_errors"]),
+    })
+
+    score = missing_move_score(data["events"], data["events_by_game"], data["games"],
+                               data["rating_current"] or 500, data["acpl_wp"])
+    step("missing_move_score", lambda: score)
+
+    ctx = {
+        "player": data["player"], "games": data["games"],
+        "date_from": data["date_from"], "date_to": data["date_to"],
+        "time_control": data["time_control"], "rating_start": data["rating_start"],
+        "rating_current": data["rating_current"], "score": score,
+        "insights": data["insights"], "curve": data["curve"],
+        "severity": data["severity"],
+        "phases": data["phases"],
+        "flags": data["flags"], "conversion": data["conversion"],
+        "top_errors": data["top_errors"], "player_moves": data["player_moves"],
+        "generated_at": "10/12/2026 12:00", "engine_label": "fake",
+        "depth": 0, "taxonomy_version": "x", "analysis_seconds": 0,
+    }
+    html = render_report(ctx)
+    step("render_report", lambda: "%d bytes, titulo=%s" % (
+        len(html), "The Missing Move" in html))
+
+    def cli_selftest():
+        from app.cli import main
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(["selftest"])
+        text = buf.getvalue()
+        assert code == 0, "selftest=%d :: %s" % (code, text[-500:])
+        assert "Tudo funcionando" in text, "selftest incompleto"
+        return text.strip().splitlines()[-6:]
+    step("cli selftest", cli_selftest)
+
+    def cli_analyze():
+        from app.cli import SELFTEST_PGN, main
+        pgn_path = Path("/proj/data/selftest.pgn")
+        pgn_path.parent.mkdir(parents=True, exist_ok=True)
+        pgn_path.write_text(SELFTEST_PGN, encoding="utf-8")
+        out_html = Path("/proj/out.html")
+        out_json = Path("/proj/out.json")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main([
+                "analyze", "--pgn", str(pgn_path), "--engine", "fake",
+                "--limit", "2", "--out", str(out_html), "--json", str(out_json),
+            ])
+        text = buf.getvalue()
+        assert code == 0, "analyze=%d :: %s" % (code, text[-400:])
+        assert out_html.exists(), "html nao gerado"
+        js = json.loads(out_json.read_text(encoding="utf-8"))
+        assert js["partidas"] == 2, "limit nao aplicado: %s" % js["partidas"]
+        return {
+            "html_bytes": out_html.stat().st_size,
+            "partidas": js["partidas"],
+            "tc": js["time_control"],
+            "periodo": js["periodo"],
+        }
+    step("cli analyze --engine fake --limit 2", cli_analyze)
+
+    def merge_pgn():
+        import shutil as _sh
+        import types
+        pgn_dir = Path("/proj/data/pgn")
+        _sh.rmtree(pgn_dir, ignore_errors=True)
+        pgn_dir.mkdir(parents=True)
+        (pgn_dir / "a.pgn").write_text('[Event "A"]\\n\\n1. e4 *\\n', encoding="utf-8")
+        (pgn_dir / "b.pgn").write_text('[Event "B"]\\n\\n1. d4 *\\n', encoding="utf-8")
+        mod = types.ModuleType("bs")
+        mod.__file__ = "/proj/scripts/bootstrap.py"
+        code = Path("/proj/scripts/bootstrap.py").read_text(encoding="utf-8")
+        exec(compile(code, "bootstrap.py", "exec"), mod.__dict__)
+        mod.copy_pgn()
+        merged = (pgn_dir / "rakerls.pgn").read_text(encoding="utf-8")
+        assert '[Event "A"]' in merged and '[Event "B"]' in merged, merged
+        return "merge ok (%d bytes)" % len(merged)
+    step("bootstrap merge", merge_pgn)
+
+    def render_with_data():
+        from app.score.tmm import missing_move_score
+        ev = [{
+            "primary_tag": "hanging_piece",
+            "tags": ["hanging_piece", "time_pressure"],
+            "wp_loss": 0.4, "phase": "meio-jogo",
+        }] * 50
+        sc = missing_move_score(ev, [ev[:10]] * 60, 60, 550, 0.067)
+        base = dict(ctx)
+        base["score"] = sc
+        base["insights"] = [{"priority": 1, "kind": "x", "n": 50, "statement": "teste"}]
+        base["plan"] = [{
+            "label": "peça pendurada", "share": 0.6, "events": 50,
+            "action": "olhe todas as capturas possíveis",
+        }]
+        base["top_errors"] = [{
+            "tag": "hanging_piece", "label": "peça pendurada", "move_number": 12,
+            "san": "Qxf7", "phase": "meio-jogo", "severity": "blunder",
+            "wp_loss": 0.5, "clock": 8.0, "opponent": "Rival",
+            "result": "loss", "url": "", "confidence": 0.9,
+        }]
+        base["curve"] = [{"bucket": "0-3s", "moves": 30, "error_rate": 0.4, "avg_loss": 0.2}]
+        h = render_report(base)
+        return {
+            "bytes": len(h),
+            "plan_ok": "Plano de treino" in h,
+            "severity_ok": "Gravidade dos erros" in h,
+            "tmm": sc["tmm_index"],
+            "gain": sc["rating_gain"],
+            "cost_per_game": sc["cost_wp_per_game"],
+        }
+    step("render com dados", render_with_data)
+
+    def classifier_hang():
+        # 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 5.O-O Nxe4 (perde peca? nao)
+        # posicao simples: dama branca captura peao defendido
+        b = chess.Board()
+        for san in ["e4", "e5", "Qh5", "Nc6", "Qxf7"]:
+            # Qxf7?? e captura com refutacao
+            pass
+        b = chess.Board()
+        b.push_san("e4"); b.push_san("e5")
+        b.push_san("Qh5"); b.push_san("Nc6")
+        move = b.parse_san("Qxf7")
+        after = b.copy(stack=False); after.push(move)
+        threats = material_threats(after, chess.WHITE)
+        return {"threats": threats[:2], "san": "Qxf7"}
+    step("classifier/materiais", classifier_hang)
+
+    def phase():
+        return phase_of(chess.Board())
+    step("phase_of inicial", phase)
+
+    def wp():
+        return {"win0": round(win_prob(0), 3),
+                "loss_300": round(wp_loss(300, 0, chess.WHITE), 3)}
+    step("eval_utils", wp)
+
+    out["ok"] = True
+except Exception:
+    pass
+
+json.dumps(out)
+`;
+
+async function main() {
+  const out = document.getElementById("out");
+  try {
+    const py = await loadPyodide();
+    out.textContent = "pyodide ok; instalando pacotes...";
+    await py.loadPackage(["jinja2", "micropip"]);
+    out.textContent = "jinja2 ok; instalando python-chess...";
+    await py.pyimport("micropip").install(["chess"]);
+    out.textContent = "pacotes ok; baixando fontes...";
+
+    for (const file of FILES) {
+      const resp = await fetch(file, { cache: "no-store" });
+      if (!resp.ok) throw new Error("fetch " + file + " -> " + resp.status);
+      const src = await resp.text();
+      const parts = file.split("/");
+      const dir = parts.slice(0, -1).join("/");
+      if (dir) py.FS.mkdirTree("/proj/" + dir);
+      py.FS.writeFile("/proj/" + file, src);
+    }
+    py.FS.mkdirTree("/proj/data");
+
+    out.textContent = "rodando pipeline...";
+    const result = JSON.parse(py.runPython(PY));
+    window.__result = result;
+    const ok = [];
+    for (const s of result.steps) {
+      ok.push((s.ok ? "OK   " : "FAIL ") + s.step + " :: " + JSON.stringify(s.info ?? s.error));
+      if (!s.ok) ok.push(s.trace);
+    }
+    out.textContent = "DONE ok=" + result.ok + "\n" + ok.join("\n");
+  } catch (e) {
+    window.__result = { fatal: String(e) };
+    out.textContent = "DONE ok=false\nFATAL " + String(e);
+  }
+}
+main();
+</script>
+</body>
+</html>

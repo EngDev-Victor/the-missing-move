@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Dados locais e segredos
+data/app.db
+data/app.db-*
+data/stockfish/
+data/pgn/*.pgn
+data/cache/
+
+# Saídas
+relatorio.html
+relatorio.json
+*.log
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store

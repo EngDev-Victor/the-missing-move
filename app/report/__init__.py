@@ -1,0 +1,1 @@
+"""Renderizacao do relatorio HTML."""
