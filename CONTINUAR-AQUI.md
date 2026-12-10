@@ -58,23 +58,35 @@ O login é só o username público; existe fallback de importar PGN.
 - Validado no navegador: 5 telas navegam, sem erro de console, sem overflow
   horizontal em 1000px e 600px de largura.
 
+### Sprint 2 concluída — tabuleiro reutilizável
+- `app/web/js/board.js` — `TMM_BOARD.create(host, opções)` com FEN,
+  orientação brancas/negras, coordenadas, destaque de último lance,
+  seleção, xeque, alvos legais, setas SVG e clique/arraste.
+  Métodos: `setPosition`, `setOrientation`, `setLastMove`, `setSelected`,
+  `setLegalTargets`, `setCheck`, `setArrows`, `setInteractive`, `onMove`,
+  `destroy`. Eventos entregam `{from, to, promotion}`.
+- `app/web/css/board.css` — casas verde/cinza do Chess.com, peças Unicode
+  com contorno, realces, setas e versão mini.
+- `app/web/index.html` — carrega `css/board.css` e `js/board.js`.
+- Início mostra um mini tabuleiro de exemplo do garfo (Nf3+ com seta).
+- Validação local em `boardtest.html` (não é servido pelo app): 64 casas,
+  32 peças iniciais, inversão de orientação, clique e2→e4, arraste g1→f3,
+  xeque, último lance e seta. Sem erros de console.
+
 ### O que FALTA (próximos sprints)
-1. **Sprint 2 — tabuleiro reutilizável** em `app/web/js/board.js` +
-   `board.css`: FEN, peças, coordenadas, orientação, destaque de casas,
-   setas do lance jogado/melhor e clique para treinar.
-2. **Sprint 3 — Início** com dados reais do `/api/*`: TMM, tendência,
-   últimas partidas, foco do dia.
-3. **Sprint 4 — Melhorias + Aberturas** com padrões, aulas e linhas.
-4. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
+1. **Sprint 3 — Início** com dados reais do `/api/*`: TMM, tendência,
+   últimas partidas, foco do dia, estados de carregamento/erro.
+2. **Sprint 4 — Melhorias + Aberturas** com padrões, aulas e linhas.
+3. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
    e salto para erros.
-5. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
-6. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
+4. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
+5. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
    exportar relatório, limpar análise.
-7. **Sprint 8 — `ABRIR.bat`**, `LEIA-ME.txt` novo e validação final:
+6. **Sprint 8 — `ABRIR.bat`**, `LEIA-ME.txt` novo e validação final:
    criar venv, instalar dependências, baixar Stockfish se faltar, subir
    `python -m app.server.main` e abrir o navegador.
-8. **Testar de verdade em Windows** (aqui o shell está bloqueado).
-9. **Validar a API** com dados reais do Chess.com.
+7. **Testar de verdade em Windows** (aqui o shell está bloqueado).
+8. **Validar a API** com dados reais do Chess.com.
 
 ## Como rodar numa máquina normal (Windows)
 
@@ -138,7 +150,13 @@ app/
   report/                     relatório HTML antigo
   score/tmm.py                índice TMM e projeção de rating
   server/                     backend do app
-  web/                        frontend do app (Sprint 1)
+  web/                        frontend do app
+    index.html                shell do app
+    styles.css                tema Chess.com
+    css/board.css             estilo do tabuleiro
+    js/board.js               tabuleiro reutilizável (Sprint 2)
+    js/api.js                 cliente HTTP
+    js/app.js                 rotas e telas
   cli.py                      CLI antiga + selftests
 data/
   pgn/                        PGNs do usuário

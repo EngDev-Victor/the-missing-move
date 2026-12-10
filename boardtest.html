@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste do tabuleiro — The Missing Move</title>
+<link rel="stylesheet" href="app/web/css/board.css">
+<style>
+  body { margin: 0; padding: 32px; background: #1e1d1a; color: #f2f0ea; font-family: "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { color: #a29e95; font-size: 13px; margin: 0 0 24px; }
+  .row { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .case { width: 320px; }
+  .case h2 { font-size: 13px; color: #81b64c; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+  .mini { width: 190px; }
+  button { margin: 12px 8px 0 0; padding: 8px 12px; border: 1px solid #3d3b37; border-radius: 8px; background: #37352f; color: #f2f0ea; cursor: pointer; }
+  pre { margin-top: 24px; padding: 12px; background: #262522; border: 1px solid #3d3b37; border-radius: 8px; font-size: 12px; min-height: 40px; }
+</style>
+</head>
+<body>
+  <h1>Tabuleiro reutilizável</h1>
+  <p>Página local de validação do Sprint 2. Clique ou arraste as peças do primeiro tabuleiro.</p>
+
+  <div class="row">
+    <div class="case">
+      <h2>Interativo (brancas)</h2>
+      <div id="board-a"></div>
+      <button id="flip-a" type="button">Virar tabuleiro</button>
+      <button id="reset-a" type="button">Reiniciar</button>
+    </div>
+    <div class="case">
+      <h2>Preto embaixo + destaque</h2>
+      <div id="board-b"></div>
+    </div>
+    <div class="case mini">
+      <h2>Mini com seta</h2>
+      <div id="board-mini"></div>
+    </div>
+  </div>
+
+  <pre id="log">Nenhum lance ainda.</pre>
+
+<script src="app/web/js/board.js"></script>
+<script>
+(function () {
+  "use strict";
+  var START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  var FORK = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
+  var logEl = document.getElementById("log");
+  var moves = [];
+
+  var a = TMM_BOARD.create(document.getElementById("board-a"), {
+    fen: START,
+    orientation: "white",
+    onMove: function (move) {
+      moves.push(move.from + move.to);
+      logEl.textContent = JSON.stringify(moves);
+    }
+  });
+
+  var b = TMM_BOARD.create(document.getElementById("board-b"), {
+    fen: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+    orientation: "black",
+    interactive: false,
+    lastMove: { from: "f1", to: "c4" }
+  });
+  b.setCheck("e1");
+
+  var mini = TMM_BOARD.create(document.getElementById("board-mini"), {
+    fen: FORK,
+    orientation: "white",
+    interactive: false
+  });
+  mini.setArrows([{ from: "e5", to: "f3", color: "red" }]);
+  mini.el.classList.add("is-mini");
+
+  document.getElementById("flip-a").addEventListener("click", function () {
+    var first = a.el.querySelector(".tmm-board-grid").firstElementChild.dataset.square;
+    a.setOrientation(first === "a8" ? "black" : "white");
+  });
+  document.getElementById("reset-a").addEventListener("click", function () {
+    moves = [];
+    logEl.textContent = "Nenhum lance ainda.";
+    a.setPosition(START);
+  });
+
+  window.__boardTest = { a: a, b: b, mini: mini, moves: moves };
+})();
+</script>
+</body>
+</html>

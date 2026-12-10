@@ -800,6 +800,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .focus-card {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 168px;
+  gap: 18px;
+  align-items: center;
   padding: 22px;
   overflow: hidden;
   border-color: rgba(129, 182, 76, 0.23);
@@ -807,6 +811,15 @@ ul { margin: 0; padding: 0; list-style: none; }
     radial-gradient(620px 240px at 88% -20%, rgba(129, 182, 76, 0.16), transparent 65%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 60%),
     var(--bg-panel);
+}
+.focus-body { position: relative; z-index: 1; min-width: 0; }
+.focus-board { position: relative; z-index: 1; width: 100%; margin: 0; align-self: center; }
+.focus-board figcaption {
+  margin-top: 8px;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-align: center;
 }
 .focus-card::after {
   content: "♞";
@@ -1129,6 +1142,11 @@ ul { margin: 0; padding: 0; list-style: none; }
   .setup-banner { align-items: flex-start; flex-wrap: wrap; }
   .setup-banner .btn { margin-left: 56px; }
   .sync-chip { display: none; }
+}
+
+@media (max-width: 640px) {
+  .focus-card { grid-template-columns: 1fr; }
+  .focus-board { width: min(220px, 100%); }
 }
 
 @media (max-width: 560px) {

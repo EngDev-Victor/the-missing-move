@@ -392,11 +392,17 @@
       '</div>' +
       '<div class="two-col">' +
         '<section class="card focus-card">' +
-          '<div class="focus-icon">♞</div>' +
-          '<span class="eyebrow">Foco recomendado</span>' +
-          '<h3>Garfo de cavalo: rei + torre</h3>' +
-          '<p>O cavalo salta, dá xeque e ataca a torre ao mesmo tempo. Antes de mover, veja as casas de onde um cavalo pode dar xeque duplo e controle o salto.</p>' +
-          '<button type="button" class="btn btn-ghost" data-action="nav" data-view="melhorias">Ver aulas ' + icon("arrow", "ico-sm") + '</button>' +
+          '<div class="focus-body">' +
+            '<div class="focus-icon">♞</div>' +
+            '<span class="eyebrow">Foco recomendado</span>' +
+            '<h3>Garfo de cavalo: rei + torre</h3>' +
+            '<p>O cavalo salta, dá xeque e ataca a torre ao mesmo tempo. Antes de mover, veja as casas de onde um cavalo pode dar xeque duplo e controle o salto.</p>' +
+            '<button type="button" class="btn btn-ghost" data-action="nav" data-view="melhorias">Ver aulas ' + icon("arrow", "ico-sm") + '</button>' +
+          '</div>' +
+          '<figure class="focus-board">' +
+            '<div data-fork-board></div>' +
+            '<figcaption>Exemplo: o cavalo salta para f3 e ataca rei + torre.</figcaption>' +
+          '</figure>' +
         '</section>' +
         '<section class="card section-card">' +
           '<div class="section-head"><div><h3>Plano de hoje</h3><p>Três passos curtos.</p></div>' + icon("clock") + '</div>' +
@@ -577,6 +583,20 @@
     config: viewConfig
   };
 
+  function mountWidgets() {
+    if (!window.TMM_BOARD) return;
+    var forkHost = appEl.querySelector("[data-fork-board]");
+    if (!forkHost) return;
+    var board = window.TMM_BOARD.create(forkHost, {
+      fen: "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1",
+      orientation: "white",
+      interactive: false,
+      label: "Exemplo de garfo de cavalo: cavalo em e5 pode saltar para f3"
+    });
+    board.setArrows([{ from: "e5", to: "f3", color: "red" }]);
+    board.el.classList.add("is-mini");
+  }
+
   function render() {
     if (!state.booted) {
       appEl.innerHTML = renderBoot();
@@ -593,6 +613,7 @@
     if (!VIEWS[page]) page = "inicio";
     state.page = page;
     appEl.innerHTML = renderShell(page, VIEWS[page]());
+    mountWidgets();
   }
 
   /* ------------------------------------------------------------------------
