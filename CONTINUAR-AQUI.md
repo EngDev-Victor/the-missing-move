@@ -45,19 +45,36 @@ O login é só o username público; existe fallback de importar PGN.
 - `app/pipeline/evaluate.py` — enriquecido com FEN antes/depois, melhor
   lance UCI/SAN, linha principal em SAN, mate e nome da abertura.
 
-### O que FALTA (próximo agente)
-1. **Frontend** em `app/web/` (ainda não existe):
-   - `index.html` + `app.js` + `styles.css` (sem Node, HTML/CSS/JS puro).
-   - Telas: conectar, Início, Melhorias (padrões + aulas + Aberturas),
-     Revisão (tabuleiro + gráfico + saltar erros), Treino (repetição
-     espaçada), Configurações.
-   - Tabuleiro: pode usar `<chess-board>` via CDN ou desenhar com CSS;
-     precisa mostrar FEN, setas do lance jogado/melhor e clique para treinar.
-2. **`ABRIR.bat`** — criar venv, instalar dependências, baixar Stockfish se
-   faltar, subir `python -m app.server.main` e abrir o navegador.
-3. **Atualizar `LEIA-ME.txt`** para o app novo (hoje ele descreve o relatório).
-4. **Testar de verdade em Windows** (aqui o shell está bloqueado).
-5. **Validar a API** com dados reais do Chess.com.
+### Frontend — Sprint 1 concluída
+- `app/web/index.html` — shell, sprite de ícones, fonte, meta tags.
+- `app/web/styles.css` — tema escuro/verde estilo Chess.com, responsivo
+  (sidebar vira barra inferior no celular), tabuleiro decorativo na conexão.
+- `app/web/js/api.js` — cliente HTTP com mensagens de erro em português.
+- `app/web/js/app.js` — rotas por hash, tela de conexão, navegação
+  Início · Melhorias · Revisão · Treino · Configurações, estados vazios,
+  modo demonstração (`file://`, `oc-preview://` ou `?demo`), sync simulado.
+- `app/server/api.py` — monta `app/web` na raiz depois das rotas `/api/*`.
+- Modo demo permite validar todas as telas sem backend rodando.
+- Validado no navegador: 5 telas navegam, sem erro de console, sem overflow
+  horizontal em 1000px e 600px de largura.
+
+### O que FALTA (próximos sprints)
+1. **Sprint 2 — tabuleiro reutilizável** em `app/web/js/board.js` +
+   `board.css`: FEN, peças, coordenadas, orientação, destaque de casas,
+   setas do lance jogado/melhor e clique para treinar.
+2. **Sprint 3 — Início** com dados reais do `/api/*`: TMM, tendência,
+   últimas partidas, foco do dia.
+3. **Sprint 4 — Melhorias + Aberturas** com padrões, aulas e linhas.
+4. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
+   e salto para erros.
+5. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
+6. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
+   exportar relatório, limpar análise.
+7. **Sprint 8 — `ABRIR.bat`**, `LEIA-ME.txt` novo e validação final:
+   criar venv, instalar dependências, baixar Stockfish se faltar, subir
+   `python -m app.server.main` e abrir o navegador.
+8. **Testar de verdade em Windows** (aqui o shell está bloqueado).
+9. **Validar a API** com dados reais do Chess.com.
 
 ## Como rodar numa máquina normal (Windows)
 
@@ -120,9 +137,9 @@ app/
   pipeline/evaluate.py        avaliação lance a lance
   report/                     relatório HTML antigo
   score/tmm.py                índice TMM e projeção de rating
-  server/                     backend do app (novo)
+  server/                     backend do app
+  web/                        frontend do app (Sprint 1)
   cli.py                      CLI antiga + selftests
-  web/                        FRONTEND A CRIAR
 data/
   pgn/                        PGNs do usuário
   stockfish/                  binário do engine (ignorado no git)

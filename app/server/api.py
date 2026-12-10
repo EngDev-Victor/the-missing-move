@@ -328,6 +328,11 @@ def create_app() -> FastAPI:
             },
         )
 
+    # Os arquivos do frontend usam caminhos relativos (styles.css, js/app.js).
+    # Montar a raiz no fim deixa as rotas /api/* com prioridade.
+    if WEB_DIR.exists():
+        app.mount("/", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+
     return app
 
 
