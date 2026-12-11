@@ -734,6 +734,16 @@
 
     var tmm = d && d.tmm != null ? Number(d.tmm).toFixed(1) : "—";
     var tmmHint = d && d.rating_current ? "rating " + d.rating_current + " em bullet" : "índice de precisão";
+    if (d && d.progress && d.progress.summary) {
+      var delta = Number(d.progress.summary.tmm_delta);
+      if (isFinite(delta)) {
+        if (Math.abs(delta) < 0.05) {
+          tmmHint = "TMM estável na janela";
+        } else {
+          tmmHint = (delta > 0 ? "▲ +" : "▼ ") + delta.toFixed(1).replace(".", ",") + " TMM na janela";
+        }
+      }
+    }
     var errorsHint = d && d.severity
       ? Number(d.severity.blunder || 0) + " graves · " + Number(d.severity.mistake || 0) + " erros"
       : "graves, erros e imprecisões";
