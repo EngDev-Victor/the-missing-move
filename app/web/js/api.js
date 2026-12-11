@@ -259,7 +259,7 @@
       return { ok: true, scope: scope, counts: await DB.counts() };
     }
     if (method === "POST" && path === "/api/sync") {
-      throw new Error("Sync web (Chess.com no navegador) será ligado no Sprint W4. Por enquanto, use Importar PGN em Configurações.");
+      return await webSync();
     }
     if (method === "POST" && path === "/api/import/pgn") {
       var pgn = String((body && body.pgn) || "");
@@ -292,6 +292,75 @@
       throw new Error("Exportação web ainda não implementada.");
     }
     throw new Error("Endpoint web não implementado: " + method + " " + path);
+  }
+
+  async function webSync() {
+    var DB = TMM_WEB_DB;
+    var profile = await DB.getProfile();
+    var username = (profile && profile.username) || (window.TMM_WEB && TMM_WEB.username()) || "";
+    username = String(username || "").trim().replace(/^@+/, "");
+    if (!username) throw new Error("Conecte um usuário do Chess.com primeiro.");
+    var base = "https://api.chess.com/pub/player/" + encodeURIComponent(username.toLowerCase());
+    var headers = { "Accept": "application/json" };
+    async function fetchJson(url) {
+      var r = await fetch(url, { headers: headers });
+      if (!r.ok) throw new Error("Chess.com respondeu " + r.status + " para " + url);
+      return r.json();
+    }
+    async function fetchText(url) {
+      var r = await fetch(url);
+      if (!r.ok) throw new Error("Chess.com respondeu " + r.status + " para " + url);
+      return r.text();
+    }
+    try {
+      await DB.setSync({ last: (await DB.getSync()).last, running: true, message: "Buscando perfil..." });
+      var p = await fetchJson(base);
+      if (p && p.username) {
+        var prof = profile || { username: username, platform: "chess.com" };
+        prof.username = p.username || username;
+        prof.display_name = p.name || p.username || username;
+        prof.platform = "chess.com";
+        prof.url = p.url || prof.url;
+        await DB.setProfile(prof);
+      }
+      await DB.setSync({ last: null, running: true, message: "Listando partidas..." });
+      var archives = await fetchJson(base + "/games/archives");
+      var urls = (archives && archives.archives) || [];
+      // pega últimos 3 meses para ser rápido
+      urls = urls.slice(-3);
+      var imported = 0, skipped = 0, total = 0;
+      for (var i = urls.length - 1; i >= 0; i--) {
+        var monthUrl = urls[i];
+        await DB.setSync({ last: null, running: true, message: "Baixando " + monthUrl.split("/games/").pop() + "..." });
+        try {
+          var pgn = await fetchText(monthUrl + "/pgn");
+          var parsed = (window.TMM_WEB_PGN && TMM_WEB_PGN.parsePgn(pgn, username, 500)) || [];
+          total += parsed.length;
+          var existing = await DB.listGames();
+          var ids = {}; existing.forEach(function(g){ ids[String(g.id)] = true; });
+          for (var j=0;j<parsed.length;j++) {
+            var g = parsed[j];
+            if (ids[String(g.id)]) { skipped++; continue; }
+            await DB.putGame(g); imported++;
+          }
+        } catch (e) {
+          console.warn("month fetch failed", monthUrl, e);
+        }
+      }
+      var now = new Date().toISOString();
+      await DB.setSync({ last: now, running: false, message: "Sync concluída: " + imported + " nova(s)." });
+      if (imported > 0 && window.TMM_WEB_ANALYZER) {
+        runWebAnalysis(false).catch(function(e){ console.error(e); });
+      }
+      return { ok: true, imported: imported, skipped: skipped, total: total };
+    } catch (e) {
+      var msg = String(e && e.message || e);
+      if (msg.indexOf("Failed to fetch") >= 0 || msg.indexOf("NetworkError") >= 0 || msg.indexOf("CORS") >= 0) {
+        msg = "Não consegui acessar o Chess.com pelo navegador (CORS/rede). Use Importar PGN em Configurações.";
+      }
+      await DB.setSync({ last: (await DB.getSync()).last, running: false, message: msg });
+      throw new Error(msg);
+    }
   }
 
   var _webAnalysisRunning = false;

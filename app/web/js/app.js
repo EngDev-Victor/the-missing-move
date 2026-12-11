@@ -1051,7 +1051,7 @@
       return '' +
         '<div class="demo-banner">' +
           '<span class="demo-icon">' + icon("spark") + '</span>' +
-          '<div><strong>Modo web (beta)</strong><p>Seus dados ficam neste navegador. Importe um PGN em Configurações para analisar com o Stockfish no seu dispositivo.</p></div>' +
+          '<div><strong>Modo web (beta)</strong><p>Seus dados ficam neste navegador. Sincronize ou importe um PGN para analisar no seu dispositivo.</p></div>' +
         '</div>';
     }
     return "";
@@ -1063,7 +1063,7 @@
         '<div class="setup-banner">' +
           '<span class="setup-icon">♜</span>' +
           '<div><strong>Primeiro passo: importar suas partidas</strong>' +
-          '<p>Importe um arquivo PGN em Configurações. A análise roda no seu navegador.</p></div>' +
+          '<p>Sincronize suas partidas do Chess.com ou importe um PGN. A análise roda no seu navegador.</p></div>' +
           '<button type="button" class="btn btn-primary btn-sm" data-action="nav" data-view="config">' +
             icon("settings", "ico-sm") + 'Ir para Configurações' +
           '</button>' +
@@ -1187,7 +1187,7 @@
             '<p>Conecte seu usuário do Chess.com. No modo web, seus dados ficam salvos neste navegador.</p>' +
             '<ul class="feature-list">' +
               '<li>' + icon("check") + 'Use seu usuário oficial do Chess.com.</li>' +
-              '<li>' + icon("check") + 'Importe PGN e analise no navegador (em construção).</li>' +
+              '<li>' + icon("check") + 'Importe PGN ou sincronize e analise no navegador.</li>' +
               '<li>' + icon("check") + 'Seus dados ficam neste dispositivo.</li>' +
             '</ul>' +
           '</div>' +
@@ -1214,7 +1214,7 @@
             '</form>' +
             '<div class="connect-divider"><span>ou</span></div>' +
             '<button type="button" class="btn btn-secondary btn-block" data-action="connect-offline">Usar sem sincronizar</button>' +
-            '<p class="fineprint">Sync/import web automático em construção. Você pode navegar e testar o app.</p>' +
+            '<p class="fineprint">No modo web, a análise roda no seu dispositivo. Se a sync falhar por CORS, use Importar PGN.</p>' +
             '<button type="button" class="link-btn" data-action="web-logout">Sair</button>' +
           '</div>' +
           '<p class="connect-foot">Nada é enviado para servidores nossos. Os dados ficam neste navegador.</p>' +
@@ -3181,9 +3181,12 @@
       state.dashboardStale = false;
       setRoute("inicio");
       if (IS_WEB()) {
-        toast(offline
-          ? "Modo local pronto. Importe um PGN em Configurações (quando a análise web estiver ativa)."
-          : "Conta conectada. Sync web chega no Sprint W4; por enquanto use Importar PGN.");
+        if (offline) {
+          toast("Modo local pronto. Importe um PGN em Configurações.");
+        } else {
+          toast("Conta conectada. Buscando partidas do Chess.com...");
+          doSync();
+        }
       } else {
         toast(offline
           ? "Conta local conectada. Importe um PGN em Configurações."
@@ -3204,13 +3207,25 @@
     }
     if (syncing) return;
     syncing = true;
-    state.sync = Object.assign({}, state.sync, { status: "running", message: "Sincronização solicitada..." });
+    state.sync = Object.assign({}, state.sync, { status: "running", message: "Sincronizando..." });
     render();
     try {
-      await TMM_API.post("/api/sync");
+      var res = await TMM_API.post("/api/sync");
       state.dashboardStale = true;
-      toast("Sincronização iniciada.");
-      pollSync(0);
+      if (IS_WEB()) {
+        await refresh();
+        await fetchDashboard();
+        invalidateMelhorias();
+        invalidateReview();
+        render();
+        toast((res && res.message) || ("Sincronização concluída. " + ((res && res.imported) || 0) + " nova(s)."));
+        // se análise começou, poll leve
+        var polls = 0;
+        var t = setInterval(async function(){ polls++; try{ await refresh(); await fetchDashboard(); invalidateMelhorias(); invalidateReview(); render(); }catch(e){} if(polls>=20) clearInterval(t); }, 4000);
+      } else {
+        toast("Sincronização iniciada.");
+        pollSync(0);
+      }
     } catch (error) {
       toast(error.message || "Não consegui sincronizar.", "error");
       state.sync = Object.assign({}, state.sync, { status: "error" });
