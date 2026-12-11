@@ -25,7 +25,7 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.5.0",
+    version: "0.6.0",
     page: "inicio",
     error: "",
     pendingOffline: "",
@@ -55,7 +55,15 @@
     reviewLoading: false,
     reviewError: "",
     reviewPly: null,
-    reviewFilter: "all"
+    reviewFilter: "all",
+    drills: [],
+    drillsStats: null,
+    drillsLoading: false,
+    drillsError: "",
+    drillIndex: 0,
+    drillAnswer: null,
+    drillSubmitting: false,
+    drillSelectedUci: ""
   };
 
   var FALLBACK_FOCUS_FEN = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
@@ -797,6 +805,81 @@
         cost_wp: 0.36
       },
       status: "done"
+    };
+  }
+
+  function demoDrillsPayload() {
+    return {
+      drills: [
+        {
+          id: 501,
+          fen: "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 w - - 0 24",
+          orientation: "white",
+          tag: "fork_allowed",
+          tag_label: "Garfo/ataque duplo",
+          motif: "knight_fork_king_rook",
+          motif_label: "Garfo de cavalo (rei + torre)",
+          severity: "blunder",
+          prompt: "Evite o garfo de cavalo. Qual é o melhor lance?",
+          game: { opponent: "PedroBullet", opening: "Italian Game", date: "2026-12-10", url: "", move_number: 24, clock: 6.1 },
+          legal_moves: ["e1e2","e1e3","e1e4","e1e5","e1f1","e1d1","e1c1","e1b1","e1a1","g1f1","g1h1","g2g3","g2g4","h2h3","h2h4","f2f3","f2f4"],
+          streak: 0, attempts: 0, correct: 0, due_at: "2026-12-11T12:00:00Z", played_san: "h3"
+        },
+        {
+          id: 502,
+          fen: "6k1/5ppp/3q4/8/8/8/5PPP/3R2K1 w - - 0 30",
+          orientation: "white",
+          tag: "hanging_piece",
+          tag_label: "Peça pendurada",
+          motif: "",
+          motif_label: "",
+          severity: "mistake",
+          prompt: "Qual é o melhor lance nesta posição?",
+          game: { opponent: "BiaXeque", opening: "Caro-Kann Defense", date: "2026-12-09", url: "", move_number: 30, clock: 2.0 },
+          legal_moves: ["d1d2","d1d3","d1d4","d1d5","d1d6","d1e1","d1f1","d1c1","d1b1","d1a1","g1f1","g1h1","g2g3","g2g4","h2h3","h2h4","f2f3","f2f4"],
+          streak: 1, attempts: 2, correct: 1, due_at: "2026-12-11T12:00:00Z", played_san: "Rd3"
+        },
+        {
+          id: 503,
+          fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5",
+          orientation: "white",
+          tag: "fork_allowed",
+          tag_label: "Garfo/ataque duplo",
+          motif: "knight_fork",
+          motif_label: "Garfo de cavalo",
+          severity: "mistake",
+          prompt: "Evite o garfo de cavalo. Qual é o melhor lance?",
+          game: { opponent: "KaioRapido", opening: "Italian Game", date: "2026-12-08", url: "", move_number: 5, clock: 12.4 },
+          legal_moves: ["e1g1","e1f1","b1c3","b1d2","c1d2","c1e3","c1f4","c1g5","c1h6","d1d2","d1e2","a2a3","a2a4","b2b3","b2b4","c2c3","d3d4","g2g3","g2g4","h2h3","h2h4","f3d2","f3d4","f3e5","f3g5","f3h4","f3g1","c4b3","c4b5","c4a6","c4d5","c4e6","c4f7"],
+          streak: 0, attempts: 0, correct: 0, due_at: "2026-12-11T12:00:00Z", played_san: "Ng5"
+        }
+      ],
+      total_waiting: 3,
+      next_due: "2026-12-11T12:00:00Z",
+      stats: { total: 18, due: 3, learned: 4, attempts: 22, correct: 15, accuracy: 0.6818, motifs: { knight_fork_king_rook: 6, knight_fork: 2 } },
+      filters: { tag: null, motif: null }
+    };
+  }
+
+  function demoAnswerDrill(drillId, uci) {
+    var map = {
+      501: { solution_uci: "e1f1", solution_san: "Rf1", played_san: "h3", lesson: demoLesson({ played: "h3", best: "Rf1", fen: "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 w - - 0 24", best_uci: "e1f1", played_uci: "h2h3", player_color: "white" }) },
+      502: { solution_uci: "d1d6", solution_san: "Rxd6", played_san: "Rd3", lesson: demoLesson({ headline: "Peça pendurada: a dama", tag: "hanging_piece", tag_label: "Peça pendurada", motif: "", motif_label: "", played: "Rd3", best: "Rxd6", why: "Rd3 deixa a dama viva. Rxd6 captura a dama imediatamente e ganha material.", rule: "Antes de defender, veja se existe captura grátis da peça atacante.", checklist: ["Procure capturas primeiro.", "Veja se a peça inimiga está sem defesa.", "Não ignore tática simples por pressa."], fen: "6k1/5ppp/3q4/8/8/8/5PPP/3R2K1 w - - 0 30", best_uci: "d1d6", played_uci: "d1d3", player_color: "white" }) },
+      503: { solution_uci: "e1g1", solution_san: "O-O", played_san: "Ng5", lesson: demoLesson({ headline: "Evite o salto de garfo", tag: "fork_allowed", tag_label: "Garfo/ataque duplo", motif: "knight_fork", motif_label: "Garfo de cavalo", played: "Ng5", best: "O-O", why: "Ng5 permite um contra-ataque tático. O roque deixa o rei seguro e tira o rei das casas sensíveis.", rule: "Na abertura, priorize desenvolvimento e segurança do rei antes de ataques prematuros.", checklist: ["Rocque cedo quando possível.", "Confira saltos de cavalo antes de atacar.", "Não crie alvos no seu próprio campo."], fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 0 5", best_uci: "e1g1", played_uci: "f3g5", player_color: "white" }) }
+    };
+    var d = map[drillId] || map[501];
+    var correct = String(uci || "").toLowerCase() === d.solution_uci;
+    return {
+      correct: correct,
+      solution_uci: d.solution_uci,
+      solution_san: d.solution_san,
+      played_san: d.played_san,
+      streak: correct ? 1 : 0,
+      attempts: 1,
+      correct_count: correct ? 1 : 0,
+      next_due: "2026-12-12T12:00:00Z",
+      lesson: d.lesson,
+      stats: { total: 18, due: correct ? 2 : 3, learned: 4, attempts: 23, correct: 15 + (correct ? 1 : 0), accuracy: (15 + (correct ? 1 : 0)) / 23, motifs: { knight_fork_king_rook: 6, knight_fork: 2 } }
     };
   }
 
@@ -2042,24 +2125,122 @@
   }
 
   function viewTreino() {
+    var stats = state.drillsStats || {};
     var counts = state.counts || {};
-    var drills = Number(counts.drills || 0);
-    return '' +
-      pageHead("Repetição espaçada", "Treino", "As posições em que você errou voltam até você acertar de memória.", "") +
-      demoBanner() +
-      '<div class="stat-grid">' +
-        statCard("Na fila", String(drills), "posições para hoje", "clock", true) +
-        statCard("Aprendidos", "0", "3 acertos seguidos", "check") +
-        statCard("Precisão", "—", "nos exercícios", "target") +
-        statCard("Sequência", "0", "dias treinando", "spark") +
-      '</div>' +
-      '<section class="card section-card">' +
+    var due = stats.due != null ? stats.due : (counts.drills || 0);
+    var learned = stats.learned != null ? stats.learned : 0;
+    var attempts = Number(stats.attempts || 0);
+    var correct = Number(stats.correct || 0);
+    var accuracy = attempts ? Math.round((correct / attempts) * 100) + "%" : "—";
+    var total = stats.total != null ? stats.total : (counts.drills || 0);
+    var streak = currentDrill() ? Number(currentDrill().streak || 0) : 0;
+
+    var body;
+    if (state.drillsLoading) {
+      body = '<section class="card section-card"><div class="dash-loading"><span class="spinner"></span><span>Carregando exercícios...</span></div></section>';
+    } else if (state.drillsError) {
+      body = '<section class="card section-card"><div class="empty-block"><span class="empty-icon">' + icon("alert") + '</span><h3>Não consegui carregar</h3><p>' + esc(state.drillsError) + '</p><button type="button" class="btn btn-secondary btn-sm" data-action="drills-reload">Tentar de novo</button></div></section>';
+    } else if (!state.drills || !state.drills.length) {
+      var hasTotal = Number(total) > 0;
+      body = '<section class="card section-card">' +
         '<div class="section-head"><div><h3>Seu treino</h3><p>Cada erro vira um exercício com a posição original.</p></div>' + icon("dumbbell") + '</div>' +
         '<div class="empty-block">' +
-          '<span class="empty-icon">' + icon("dumbbell") + '</span>' +
-          '<h3>Nenhum exercício ainda</h3>' +
-          '<p>Os exercícios nascem dos seus erros graves e erros. Você vê a posição, escolhe o lance e recebe a explicação do Stockfish.</p>' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Buscar partidas' + '</button>' +
+          '<span class="empty-icon">' + icon(hasTotal ? "check" : "dumbbell") + '</span>' +
+          '<h3>' + (hasTotal ? "Nada para revisar agora" : "Nenhum exercício ainda") + '</h3>' +
+          '<p>' + (hasTotal
+            ? "Você limpou a fila de hoje. Volte mais tarde ou sincronize novas partidas para gerar mais exercícios."
+            : "Os exercícios nascem dos seus erros graves e erros. Você vê a posição, escolhe o lance e recebe a explicação.") + '</p>' +
+          '<div class="card-actions">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="drills-reload">' + icon("sync", "ico-sm") + 'Atualizar fila</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="sync">Sincronizar partidas</button>' +
+          '</div>' +
+        '</div>' +
+      '</section>';
+    } else {
+      body = renderDrillCard();
+    }
+
+    return '' +
+      pageHead("Repetição espaçada", "Treino", "As posições em que você errou voltam até você acertar de memória.", '<button type="button" class="btn btn-secondary btn-sm" data-action="drills-reload">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
+      demoBanner() +
+      '<div class="stat-grid">' +
+        statCard("Na fila", String(due), "posições para agora", "clock", true) +
+        statCard("Aprendidos", String(learned), "3 acertos seguidos", "check") +
+        statCard("Precisão", accuracy, attempts ? (correct + "/" + attempts + " acertos") : "nos exercícios", "target") +
+        statCard("Total", String(total), "exercícios criados", "dumbbell") +
+      '</div>' +
+      body;
+  }
+
+  function renderDrillCard() {
+    var drill = currentDrill();
+    if (!drill) return '';
+    var answer = state.drillAnswer;
+    var total = (state.drills || []).length;
+    var idx = state.drillIndex + 1;
+    var game = drill.game || {};
+    var prompt = drill.prompt || "Qual é o melhor lance nesta posição?";
+
+    var boardHtml = '<div class="drill-board" data-drill-board="1" data-fen="' + esc(drill.fen) + '" data-orientation="' + esc(drill.orientation || "white") + '"></div>';
+    if (state.drillSubmitting) {
+      boardHtml += '<div class="drill-submitting"><span class="spinner"></span><span>Conferindo...</span></div>';
+    }
+
+    var meta = [];
+    if (game.opening) meta.push(game.opening);
+    if (game.opponent) meta.push("vs " + game.opponent);
+    if (game.move_number) meta.push("lance " + game.move_number);
+    if (game.clock != null && game.clock !== "") meta.push(Number(game.clock).toFixed(1) + "s");
+
+    var answerHtml = '';
+    if (answer) {
+      var ok = !!answer.correct;
+      var lesson = answer.lesson || {};
+      var solSan = answer.solution_san || answer.solution_uci || "?";
+      var checklist = (lesson.checklist || []).map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("");
+      answerHtml = '' +
+        '<div class="drill-answer ' + (ok ? 'is-correct' : 'is-wrong') + '">' +
+          '<div class="drill-answer-head">' +
+            '<strong>' + (ok ? 'Certo!' : 'Quase — veja o melhor lance') + '</strong>' +
+            '<span class="muted">' + (ok ? 'Você encontrou a ideia.' : 'Compare com a solução.') + '</span>' +
+          '</div>' +
+          '<div class="lesson-compare">' +
+            (!ok ? '<div class="lesson-move is-bad"><span class="lesson-move-label">Você tentou</span><strong>' + esc((state.drillSelectedUci || "").slice(0,4) ? state.drillSelectedUci : "—") + '</strong></div>' : '') +
+            '<div class="lesson-move is-good"><span class="lesson-move-label">Melhor lance</span><strong>' + esc(solSan) + '</strong></div>' +
+            (drill.played_san ? '<div class="lesson-move is-bad"><span class="lesson-move-label">Erro original</span><strong>' + esc(drill.played_san) + '</strong></div>' : '') +
+          '</div>' +
+          (lesson.why ? '<div class="lesson-block"><div class="lesson-block-title">Por que</div><p>' + esc(lesson.why) + '</p></div>' : '') +
+          (lesson.rule ? '<div class="lesson-block"><div class="lesson-block-title">Regra</div><p>' + esc(lesson.rule) + '</p></div>' : '') +
+          (checklist ? '<div class="lesson-block"><div class="lesson-block-title">Checklist</div><ul class="lesson-checklist">' + checklist + '</ul></div>' : '') +
+          '<div class="drill-next-row">' +
+            '<span class="muted">' + (ok ? 'Próxima revisão mais espaçada.' : 'Este volta em 10 minutos.') + '</span>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-action="drill-next">Próximo exercício</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      answerHtml = '<div class="drill-hint"><p class="muted">Faça o lance no tabuleiro. Você pode clicar ou arrastar a peça.</p></div>';
+    }
+
+    var tagLine = drill.motif_label || drill.tag_label || "";
+    return '' +
+      '<section class="card section-card drill-card">' +
+        '<div class="drill-layout">' +
+          '<div class="drill-board-col">' +
+            '<div class="section-head"><div><h3>Exercício ' + esc(idx) + ' de ' + esc(total) + '</h3><p>' + esc(tagLine) + '</p></div>' +
+              '<span class="pill pill-muted">' + esc(drill.severity === "blunder" ? "Erro grave" : (drill.severity === "mistake" ? "Erro" : "Imprecisão")) + '</span>' +
+            '</div>' +
+            '<div class="drill-board-wrap">' + boardHtml + '</div>' +
+            '<div class="drill-meta muted">' + esc(meta.join(" · ") || "Posição da sua partida") + '</div>' +
+          '</div>' +
+          '<div class="drill-side">' +
+            '<div class="drill-prompt">' +
+              '<span class="eyebrow">Sua vez</span>' +
+              '<h3>' + esc(prompt) + '</h3>' +
+              '<p class="muted">Você errou esta posição na partida. Encontre o melhor lance.</p>' +
+            '</div>' +
+            answerHtml +
+            (!answer ? '<div class="card-actions"><button type="button" class="btn btn-secondary btn-sm" data-action="drill-skip">Pular</button></div>' : '') +
+          '</div>' +
         '</div>' +
       '</section>';
   }
@@ -2158,6 +2339,10 @@
     for (var j = 0; j < reviewHosts.length; j++) {
       mountReviewBoard(reviewHosts[j]);
     }
+    var drillHosts = appEl.querySelectorAll("[data-drill-board]");
+    for (var k = 0; k < drillHosts.length; k++) {
+      mountDrillBoard(drillHosts[k]);
+    }
   }
 
   function mountBoard(host) {
@@ -2222,6 +2407,55 @@
     if (arrows.length) board.setArrows(arrows);
   }
 
+  function mountDrillBoard(host) {
+    var drill = currentDrill();
+    if (!drill) return;
+    var fen = host.getAttribute("data-fen") || drill.fen || FALLBACK_FOCUS_FEN;
+    var orientation = host.getAttribute("data-orientation") || drill.orientation || "white";
+    var answered = !!state.drillAnswer;
+    var interactive = !answered && !state.drillSubmitting;
+    var board;
+    try {
+      board = window.TMM_BOARD.create(host, {
+        fen: fen,
+        orientation: orientation,
+        interactive: interactive,
+        promotion: "q",
+        label: "Exercício: escolha o melhor lance"
+      });
+    } catch (error) {
+      return;
+    }
+
+    if (interactive) {
+      board.onMove(function (move) {
+        if (!move || !move.from || !move.to) return;
+        var uci = String(move.from) + String(move.to) + (move.promotion || "");
+        answerCurrentDrill(uci);
+      });
+    }
+
+    var answer = state.drillAnswer;
+    if (answer) {
+      var arrows = [];
+      // mostra solução em verde; se errou, mostra também o que foi jogado em vermelho
+      var sol = arrowFromUci(answer.solution_uci, "green");
+      var tried = arrowFromUci(state.drillSelectedUci, "red");
+      if (tried && String(state.drillSelectedUci).toLowerCase() !== String(answer.solution_uci || "").toLowerCase()) {
+        arrows.push(tried);
+      }
+      if (sol) arrows.push(sol);
+      if (arrows.length) board.setArrows(arrows);
+      // destaca casas do lance solução
+      if (answer.solution_uci) {
+        var s = String(answer.solution_uci).toLowerCase();
+        if (/^[a-h][1-8][a-h][1-8]/.test(s)) {
+          board.setLastMove({ from: s.slice(0, 2), to: s.slice(2, 4) });
+        }
+      }
+    }
+  }
+
   function render() {
     if (!state.booted) {
       appEl.innerHTML = renderBoot();
@@ -2241,6 +2475,7 @@
     mountWidgets();
     maybeLoadMelhorias(page);
     maybeLoadReview(page);
+    maybeLoadTreino(page);
   }
 
   /* ------------------------------------------------------------------------
@@ -2598,6 +2833,84 @@
     ensureReviewRoute();
   }
 
+  function currentDrill() {
+    return (state.drills || [])[state.drillIndex] || null;
+  }
+
+  async function loadDrills(force) {
+    if (state.drillsLoading) return;
+    if (!force && state.drills && state.drills.length && state.drillsStats) return;
+    state.drillsLoading = true;
+    state.drillsError = "";
+    state.drillAnswer = null;
+    state.drillSelectedUci = "";
+    render();
+    if (state.demo) {
+      var demo = demoDrillsPayload();
+      state.drills = demo.drills || [];
+      state.drillsStats = demo.stats || null;
+      state.drillIndex = 0;
+      state.drillsLoading = false;
+      render();
+      return;
+    }
+    try {
+      var data = await TMM_API.get("/api/drills?limit=20");
+      state.drills = (data && data.drills) || [];
+      state.drillsStats = (data && data.stats) || null;
+      state.drillIndex = 0;
+    } catch (error) {
+      state.drillsError = error.message || "Não consegui carregar os exercícios.";
+    } finally {
+      state.drillsLoading = false;
+    }
+    render();
+  }
+
+  async function answerCurrentDrill(uci) {
+    var drill = currentDrill();
+    if (!drill || state.drillSubmitting || state.drillAnswer) return;
+    state.drillSubmitting = true;
+    state.drillSelectedUci = uci;
+    render();
+    try {
+      var result;
+      if (state.demo) {
+        result = demoAnswerDrill(drill.id, uci);
+      } else {
+        result = await TMM_API.post("/api/drills/" + encodeURIComponent(drill.id) + "/answer", { uci: uci });
+      }
+      state.drillAnswer = result;
+      if (result && result.stats) state.drillsStats = result.stats;
+    } catch (error) {
+      toast(error.message || "Não consegui enviar sua resposta.", "error");
+    } finally {
+      state.drillSubmitting = false;
+    }
+    render();
+  }
+
+  function nextDrill() {
+    if (!state.drills || !state.drills.length) return;
+    // remove o drill atual da fila local se já respondido (para sessão fluir)
+    if (state.drillAnswer) {
+      state.drills.splice(state.drillIndex, 1);
+      if (state.drillIndex >= state.drills.length) state.drillIndex = 0;
+    } else {
+      state.drillIndex = (state.drillIndex + 1) % state.drills.length;
+    }
+    state.drillAnswer = null;
+    state.drillSelectedUci = "";
+    render();
+  }
+
+  function maybeLoadTreino(page) {
+    if (page !== "treino" || !state.profile) return;
+    if (!state.drillsStats && !state.drillsLoading && !state.drillsError && (!state.drills || !state.drills.length)) {
+      window.setTimeout(function () { loadDrills(false); }, 0);
+    }
+  }
+
   function spotlightPatternKey() {
     var spot = state.patternSpotlight;
     var list = state.patterns || [];
@@ -2875,7 +3188,10 @@
       event.preventDefault();
       state.activePattern = el.getAttribute("data-key") || state.activePattern;
       setRoute("treino");
-      toast("O treino guiado deste padrão chega no Sprint 6.");
+      state.drills = [];
+      state.drillsStats = null;
+      state.drillAnswer = null;
+      loadDrills(true);
       return;
     }
     if (action === "open-game") {
@@ -2941,6 +3257,32 @@
       event.preventDefault();
       if (state.reviewSelectedId) loadReview(state.reviewSelectedId, true);
       else openReviewPage();
+      return;
+    }
+    if (action === "drills-reload") {
+      event.preventDefault();
+      state.drills = [];
+      state.drillsStats = null;
+      state.drillAnswer = null;
+      state.drillIndex = 0;
+      loadDrills(true);
+      return;
+    }
+    if (action === "drill-next") {
+      event.preventDefault();
+      nextDrill();
+      return;
+    }
+    if (action === "drill-skip") {
+      event.preventDefault();
+      if (!state.drills || state.drills.length <= 1) {
+        toast("Não há outro exercício na fila agora.");
+        return;
+      }
+      state.drillIndex = (state.drillIndex + 1) % state.drills.length;
+      state.drillAnswer = null;
+      state.drillSelectedUci = "";
+      render();
       return;
     }
     if (action === "disconnect") {

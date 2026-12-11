@@ -134,12 +134,24 @@ O login é só o username público; existe fallback de importar PGN.
   gráfico, lances e explicação. Não foi possível validar no browser real/Windows
   neste ambiente (sem binário de navegador Playwright instalado).
 
+### Sprint 6 concluída — Treino
+- `app/web/js/app.js` ganhou estado/carregamento de `/api/drills` e envio de
+  resposta para `POST /api/drills/{id}/answer`.
+- Tela Treino mostra stats reais (fila, aprendidos, precisão, total), carrega
+  exercícios devidos e apresenta posição interativa no tabuleiro.
+- Usuário responde fazendo lance no tabuleiro (clique/arraste); o app envia o
+  UCI, mostra certo/errado, melhor lance, erro original e lição (por quê/regra/
+  checklist). Depois avança para o próximo exercício.
+- Estados cobertos: carregando, erro, fila vazia, sem exercícios, enviando.
+- Modo demo com exercícios simulados e correção local.
+- `app/web/styles.css` ganhou layout responsivo do treino.
+
 ### O que FALTA (próximos sprints)
 1. ~~**Sprint 3 — Início** com dados reais do `/api/*`~~ (concluído).
 2. ~~**Sprint 4 — Melhorias + Aberturas**~~ (concluído).
 3. ~~**Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
    e salto para erros~~ (concluído).
-4. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
+4. ~~**Sprint 6 — Treino** com repetição espaçada e resposta por lance~~ (concluído).
 5. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
    exportar relatório, limpar análise.
 6. **Sprint 8 — `ABRIR.bat`**, `LEIA-ME.txt` novo e validação final:

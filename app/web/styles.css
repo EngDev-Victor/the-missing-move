@@ -2056,3 +2056,49 @@ ul { margin: 0; padding: 0; list-style: none; }
   .review-nav-right { flex-direction: column; }
   .review-nav-right .btn { width: 100%; justify-content: center; }
 }
+
+/* --------------------------------------------------------------------------
+   Sprint 6 — Treino
+   -------------------------------------------------------------------------- */
+
+.drill-card { padding: 20px; }
+.drill-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.drill-board-col { min-width: 0; }
+.drill-board-wrap { width: 100%; max-width: 480px; margin: 0 auto; position: relative; }
+.drill-board { width: 100%; }
+.drill-board .tmm-board { width: 100%; }
+.drill-submitting {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  gap: 10px; background: rgba(30,29,26,0.55); border-radius: 8px; font-weight: 700;
+}
+.drill-meta { margin-top: 10px; font-size: 13px; }
+.drill-side { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.drill-prompt h3 { margin-top: 6px; font-size: 24px; line-height: 1.2; }
+.drill-prompt p { margin-top: 8px; }
+.drill-hint { padding: 14px 16px; background: #252422; border: 1px solid var(--line-soft); border-radius: 10px; }
+
+.drill-answer {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #252422;
+}
+.drill-answer.is-correct { border-color: rgba(129,182,76,.35); background: rgba(129,182,76,.07); }
+.drill-answer.is-wrong { border-color: rgba(240,193,92,.30); background: rgba(240,193,92,.06); }
+.drill-answer-head { margin-bottom: 12px; }
+.drill-answer-head strong { display: block; font-size: 18px; margin-bottom: 2px; }
+.drill-next-row { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+@media (max-width: 1100px) {
+  .drill-layout { grid-template-columns: 1fr; }
+  .drill-board-wrap { max-width: 520px; }
+}
+@media (max-width: 600px) {
+  .drill-prompt h3 { font-size: 20px; }
+  .drill-next-row { flex-direction: column; align-items: flex-start; }
+}
