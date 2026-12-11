@@ -25,11 +25,17 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.2.0",
+    version: "0.3.0",
     page: "inicio",
     error: "",
-    pendingOffline: ""
+    pendingOffline: "",
+    dashboard: null,
+    dashboardLoading: false,
+    dashboardError: "",
+    dashboardStale: false
   };
+
+  var FALLBACK_FOCUS_FEN = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
 
   var appEl = document.getElementById("app");
   var toastEl = document.getElementById("toast");
@@ -98,12 +104,190 @@
     };
   }
 
-  function demoCounts() {
-    return { games: 0, done: 0, pending: 0, analyzing: 0, error: 0, events: 0, moves: 0, drills: 0 };
+  function demoLesson(overrides) {
+    var lesson = {
+      headline: "Garfo de cavalo: rei + torre",
+      tag: "fork_allowed",
+      tag_label: "Garfo/ataque duplo",
+      motif: "knight_fork_king_rook",
+      motif_label: "Garfo de cavalo (rei + torre)",
+      severity: "blunder",
+      severity_label: "erro grave",
+      played: "Nd3",
+      best: "Nf3+",
+      why: "O cavalo saltou para f3 dando xeque e atacando a torre em e1. O rei precisa sair e a torre cai.",
+      rule: "Antes de mover, veja as casas de onde um cavalo pode dar xeque duplo. Se o rei e a torre estão na mira do mesmo salto, mova uma das peças, defenda a casa de salto ou troque o cavalo.",
+      checklist: [
+        "Localize o rei e as peças valiosas na mesma área.",
+        "Veja as casas de onde um cavalo dá xeque duplo.",
+        "Mova o rei, a peça valiosa ou controle a casa de salto."
+      ],
+      cost_pct: 31,
+      phase: "meio-jogo",
+      phase_label: "meio-jogo",
+      clock: 6,
+      move_number: 24,
+      pv: "Nf3+ Kg1 Nxe1",
+      opening: "Italian Game",
+      opponent: "PedroBullet",
+      fen: FALLBACK_FOCUS_FEN,
+      best_uci: "e5f3",
+      played_uci: "e5d3",
+      player_color: "black"
+    };
+    return Object.assign(lesson, overrides || {});
+  }
+
+  function demoDashboard() {
+    var forkLesson = demoLesson();
+    var hangingLesson = demoLesson({
+      headline: "Peça pendurada: a torre em e1",
+      tag: "hanging_piece",
+      tag_label: "Peça pendurada",
+      motif: "",
+      motif_label: "",
+      played: "Nd3",
+      best: "Nf3+",
+      why: "Depois do seu lance, a torre em e1 ficou sem defesa suficiente.",
+      cost_pct: 22,
+      fen: FALLBACK_FOCUS_FEN,
+      best_uci: "e5f3",
+      played_uci: "e5d3"
+    });
+    var tradeLesson = demoLesson({
+      headline: "Troca ruim",
+      tag: "bad_trade",
+      tag_label: "Troca ruim",
+      motif: "",
+      motif_label: "",
+      played: "Nxe1",
+      best: "Nf3+",
+      why: "A troca deixava cerca de uma peça menor a menos do que a melhor continuação.",
+      cost_pct: 14,
+      fen: FALLBACK_FOCUS_FEN,
+      best_uci: "e5f3",
+      played_uci: "e5e1"
+    });
+
+    return {
+      empty: false,
+      player: "Rakerls",
+      profile: demoProfile("Rakerls"),
+      counts: { games: 128, done: 118, pending: 6, analyzing: 4, error: 0, events: 254, moves: 4120, drills: 18 },
+      games: 118,
+      date_from: "2026-09-02",
+      date_to: "2026-12-10",
+      time_control: "1+0",
+      rating_start: 512,
+      rating_current: 548,
+      tmm: 61.4,
+      rating_gain: 47,
+      rating_potential: 595,
+      rating_range: [566, 623],
+      acpl_wp: 0.048,
+      cost_per_100: 4.8,
+      player_moves: 4118,
+      severity: { blunder: 41, mistake: 87, inaccuracy: 126 },
+      losses: [
+        { tag: "fork_allowed", label: "Garfo/ataque duplo", wp_loss: 3.42, share: 0.31, count: 31 },
+        { tag: "hanging_piece", label: "Peça pendurada", wp_loss: 2.48, share: 0.22, count: 26 },
+        { tag: "bad_trade", label: "Troca ruim", wp_loss: 1.62, share: 0.15, count: 14 }
+      ],
+      insights: [
+        { priority: 1, kind: "alocacao", n: 31, statement: "31% do seu custo total vem de Garfo/ataque duplo (31 ocorrências em 24 partidas)." },
+        { priority: 2, kind: "tempo", n: 96, statement: "Com 0-3s no relógio você erra 38% dos lances; com 10-30s, 14%. É 2,7x pior." }
+      ],
+      plan: [
+        { label: "Garfo de cavalo (rei + torre)", share: 0.31, events: 19, action: "Treine 10 posições de garfo antes de jogar." },
+        { label: "Peça pendurada", share: 0.22, events: 26, action: "Faça a varredura das capturas antes de cada lance." }
+      ],
+      patterns: [
+        {
+          key: "motif:knight_fork_king_rook",
+          label: "Garfo de cavalo (rei + torre)",
+          description: "O cavalo salta, dá xeque e ataca a torre ao mesmo tempo.",
+          count: 19,
+          cost_wp: 3.42,
+          share: 0.31,
+          cost_per_game: 0.029,
+          delta_rating: 18.4,
+          severity: { blunder: 14, mistake: 5, inaccuracy: 0 },
+          games: 15,
+          examples: [forkLesson],
+          lesson: forkLesson,
+          motifs: []
+        },
+        {
+          key: "hanging_piece",
+          label: "Peça pendurada",
+          description: "Peças suas que o adversário podia capturar com lucro.",
+          count: 26,
+          cost_wp: 2.48,
+          share: 0.22,
+          games: 21,
+          examples: [hangingLesson],
+          lesson: hangingLesson,
+          motifs: []
+        },
+        {
+          key: "bad_trade",
+          label: "Troca ruim",
+          description: "Trocas em que você entrega mais material do que recebe.",
+          count: 14,
+          cost_wp: 1.62,
+          share: 0.15,
+          games: 12,
+          examples: [tradeLesson],
+          lesson: tradeLesson,
+          motifs: []
+        }
+      ],
+      spotlight: {
+        key: "motif:knight_fork_king_rook",
+        label: "Garfo de cavalo (rei + torre)",
+        count: 19,
+        cost_wp: 3.42,
+        share: 0.31,
+        games: 15,
+        top_opening: "Italian Game",
+        example: forkLesson
+      },
+      openings: [
+        { opening: "Italian Game", games: 34, wins: 17, win_rate: 0.5, errors: 71, cost_wp: 3.1, suggestion: "Estudar ou testar outra linha nesta abertura." },
+        { opening: "Caro-Kann Defense", games: 28, wins: 16, win_rate: 0.57, errors: 48, cost_wp: 2.2, suggestion: "Manter. Você pontua bem aqui." }
+      ],
+      defeats: {
+        losses: 58,
+        reasons: [
+          { reason: "Tempo", count: 31 },
+          { reason: "Xeque-mate", count: 18 },
+          { reason: "Desistência", count: 9 }
+        ],
+        flagged_winning: 9,
+        top_errors: [forkLesson]
+      },
+      progress: {
+        points: [],
+        summary: { games: 118, tmm_start: 52.1, tmm_now: 61.4, tmm_delta: 9.3 }
+      },
+      recent: [
+        { id: 118, date: "2026-12-10", opponent: "PedroBullet", opponent_rating: 561, player_color: "white", result: "loss", opening: "Italian Game", acpl_wp: 0.061, tmm: 48.2, blunders: 4, mistakes: 2, url: "" },
+        { id: 117, date: "2026-12-10", opponent: "NinaTatica", opponent_rating: 542, player_color: "black", result: "win", opening: "Caro-Kann Defense", acpl_wp: 0.032, tmm: 67.9, blunders: 1, mistakes: 2, url: "" },
+        { id: 116, date: "2026-12-09", opponent: "KaioRapido", opponent_rating: 555, player_color: "white", result: "loss", opening: "London System", acpl_wp: 0.058, tmm: 51.0, blunders: 3, mistakes: 3, url: "" },
+        { id: 115, date: "2026-12-09", opponent: "BiaXeque", opponent_rating: 538, player_color: "black", result: "win", opening: "Sicilian Defense", acpl_wp: 0.029, tmm: 71.3, blunders: 0, mistakes: 2, url: "" },
+        { id: 114, date: "2026-12-08", opponent: "LucasMate", opponent_rating: 567, player_color: "white", result: "loss", opening: "Scandinavian Defense", acpl_wp: 0.055, tmm: 53.9, blunders: 2, mistakes: 4, url: "" },
+        { id: 113, date: "2026-12-08", opponent: "AnaBullet", opponent_rating: 529, player_color: "black", result: "draw", opening: "King's Pawn Game", acpl_wp: 0.041, tmm: 60.1, blunders: 1, mistakes: 2, url: "" }
+      ],
+      lesson: forkLesson,
+      top_errors: [forkLesson]
+    };
   }
 
   function applyDemoChrome() {
-    state.counts = demoCounts();
+    state.dashboard = demoDashboard();
+    state.counts = state.dashboard.counts;
+    state.dashboardLoading = false;
+    state.dashboardError = "";
     state.settings = { auto_sync: true, time_classes: ["bullet"], max_games: 300, depth: 12, threads: 4, hash_mb: 256 };
     state.engine = { available: true, label: "Stockfish (demonstração)", depth: 12 };
     state.sync = { status: "idle", message: "Modo demonstração", last: "", last_try: "" };
@@ -371,60 +555,217 @@
      Telas
      ------------------------------------------------------------------------ */
 
+  var MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+  function fmtDate(value) {
+    var raw = String(value || "").slice(0, 10);
+    if (!raw) return "—";
+    var parts = raw.split("-");
+    if (parts.length !== 3) return raw;
+    var month = MONTHS[parseInt(parts[1], 10) - 1];
+    return month ? parseInt(parts[2], 10) + " " + month : raw;
+  }
+
+  function pctText(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number <= 0) return "0%";
+    return Math.round(number * 100) + "%";
+  }
+
+  function resultInfo(result) {
+    if (result === "win") return { label: "Vitória", cls: "is-win" };
+    if (result === "draw") return { label: "Empate", cls: "is-draw" };
+    if (result === "loss") return { label: "Derrota", cls: "is-loss" };
+    return { label: "—", cls: "" };
+  }
+
+  function arrowFromUci(uci, color) {
+    var clean = String(uci || "").toLowerCase();
+    if (!/^[a-h][1-8][a-h][1-8]/.test(clean)) return null;
+    return { from: clean.slice(0, 2), to: clean.slice(2, 4), color: color };
+  }
+
+  function focusBoard(fen, orientation, played, best) {
+    var ranks = String(fen || "").trim().split(/\s+/)[0].split("/").length;
+    return '<div data-focus-board' +
+      (ranks === 8 ? ' data-fen="' + esc(fen) + '"' : "") +
+      ' data-orientation="' + (orientation === "black" ? "black" : "white") + '"' +
+      ' data-played="' + esc(played || "") + '"' +
+      ' data-best="' + esc(best || "") + '"></div>';
+  }
+
+  function focusSection(d) {
+    var spotlight = d && d.spotlight;
+    var pattern = spotlight || (d && d.patterns && d.patterns[0]) || null;
+
+    if (!pattern) {
+      return '' +
+        '<section class="card focus-card is-empty">' +
+          '<div class="focus-body">' +
+            '<div class="focus-icon">♞</div>' +
+            '<span class="eyebrow">Foco recomendado</span>' +
+            '<h3>Seu foco aparece aqui</h3>' +
+            '<p>Quando o Stockfish analisar suas partidas, o padrão que mais custa pontos vira o treino do dia.</p>' +
+            '<button type="button" class="btn btn-ghost" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar partidas</button>' +
+          '</div>' +
+        '</section>';
+    }
+
+    var lesson = (spotlight && spotlight.example) || pattern.lesson || null;
+    var title = pattern.label || "Seu foco do dia";
+    var description = pattern.description || (
+      String(pattern.key || "").indexOf("motif:knight_fork") === 0
+        ? "O cavalo salta, dá xeque e ataca uma peça valiosa ao mesmo tempo."
+        : "O padrão que mais custa pontos nas suas partidas."
+    );
+    var stats = [];
+    if (pattern.count != null) stats.push('<span class="focus-stat"><b>' + esc(pattern.count) + '</b> ocorrências</span>');
+    if (pattern.games != null) stats.push('<span class="focus-stat"><b>' + esc(pattern.games) + '</b> partidas</span>');
+    if (pattern.share != null) stats.push('<span class="focus-stat"><b>' + pctText(pattern.share) + '</b> do custo</span>');
+
+    var example = "";
+    if (lesson && lesson.played) {
+      example = '<p class="focus-example">No exemplo: você jogou <strong>' + esc(lesson.played) + '</strong>' +
+        (lesson.best ? '; o melhor era <strong>' + esc(lesson.best) + '</strong>.' : '.') + '</p>';
+    }
+
+    var board = lesson && lesson.fen
+      ? focusBoard(lesson.fen, lesson.player_color, lesson.played_uci, lesson.best_uci)
+      : focusBoard(FALLBACK_FOCUS_FEN, "black", "", "e5f3");
+    var caption = lesson && lesson.played
+      ? "Jogado: " + lesson.played + (lesson.best ? " · melhor: " + lesson.best : "")
+      : "Exemplo: o cavalo salta para f3 e ataca rei + torre.";
+
+    return '' +
+      '<section class="card focus-card">' +
+        '<div class="focus-body">' +
+          '<div class="focus-icon">♞</div>' +
+          '<span class="eyebrow">Foco recomendado</span>' +
+          '<h3>' + esc(title) + '</h3>' +
+          '<p>' + esc(description) + '</p>' +
+          '<div class="focus-stats">' + stats.join("") + '</div>' +
+          example +
+          '<button type="button" class="btn btn-ghost" data-action="nav" data-view="melhorias">Ver aulas ' + icon("arrow", "ico-sm") + '</button>' +
+        '</div>' +
+        '<figure class="focus-board">' + board + '<figcaption>' + esc(caption) + '</figcaption></figure>' +
+      '</section>';
+  }
+
+  function planSection(d) {
+    var counts = (d && d.counts) || state.counts || {};
+    var drills = Number(counts.drills || 0);
+    var top = d && d.patterns && d.patterns[0];
+    var items = [];
+    if (top) {
+      items.push({
+        title: "Revisar " + String(top.label || "seus erros").toLowerCase(),
+        sub: top.count + " ocorrência(s) · " + pctText(top.share) + " do custo"
+      });
+    } else {
+      items.push({ title: "Revisar seus erros", sub: "veja a posição e o lance melhor" });
+    }
+    items.push({
+      title: "Treinar " + (drills || 5) + " posições",
+      sub: "repetição espaçada até acertar de memória"
+    });
+    items.push({ title: "Sincronizar partidas", sub: "traga os jogos novos do Chess.com" });
+
+    return '' +
+      '<section class="card section-card">' +
+        '<div class="section-head"><div><h3>Plano de hoje</h3><p>Três passos curtos.</p></div>' + icon("clock") + '</div>' +
+        '<div class="plan-list">' + items.map(function (item, index) {
+          return '<div class="plan-item"><span class="plan-num">' + (index + 1) + '</span><div><strong>' + esc(item.title) + '</strong><small>' + esc(item.sub) + '</small></div></div>';
+        }).join("") + '</div>' +
+      '</section>';
+  }
+
+  function recentSection(d) {
+    var recent = (d && d.recent) || [];
+    var body;
+    if (recent.length) {
+      body = '<div class="games-table">' +
+        '<div class="games-head"><span>Partida</span><span>Resultado</span><span>Erros</span><span>TMM</span></div>' +
+        recent.map(function (item) {
+          var info = resultInfo(item.result);
+          var blunders = Number(item.blunders || 0);
+          var mistakes = Number(item.mistakes || 0);
+          var color = item.player_color === "black" ? "is-black" : "is-white";
+          var colorLabel = item.player_color === "black" ? "Negras" : "Brancas";
+          return '<button type="button" class="game-row" data-action="open-game" data-game-id="' + esc(item.id) + '">' +
+            '<span class="game-main">' +
+              '<span class="color-dot ' + color + '" title="' + colorLabel + '"></span>' +
+              '<span class="game-info"><strong>vs ' + esc(item.opponent || "oponente") + '</strong>' +
+                '<small>' + esc(item.opening || "Sem abertura") + ' · ' + esc(fmtDate(item.date)) + '</small></span>' +
+            '</span>' +
+            '<span class="result-pill ' + info.cls + '">' + info.label + '</span>' +
+            '<span class="game-errors"><strong>' + blunders + '</strong> graves<small>' + mistakes + ' erro(s)</small></span>' +
+            '<span class="game-tmm">' + (item.tmm != null ? Number(item.tmm).toFixed(0) : "—") + '<small>TMM</small></span>' +
+          '</button>';
+        }).join("") +
+      '</div>';
+    } else {
+      body = '<div class="mini-empty">' +
+        '<span class="mini-icon">' + icon("book") + '</span>' +
+        '<div><strong>Nenhuma partida analisada ainda</strong><small>Sincronize ou importe um PGN para começar.</small></div>' +
+      '</div>';
+    }
+
+    return '' +
+      '<section class="card section-card">' +
+        '<div class="section-head"><div><h3>Últimas partidas</h3><p>As análises mais recentes aparecem aqui.</p></div>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-action="nav" data-view="revisao">Ver todas ' + icon("arrow", "ico-sm") + '</button></div>' +
+        body +
+      '</section>';
+  }
+
   function viewInicio() {
-    var counts = state.counts || {};
+    var d = state.dashboard;
+    var counts = (d && d.counts) || state.counts || {};
     var done = Number(counts.done || 0);
-    var games = Number(counts.games || 0);
+    var games = Number((d && d.games) || counts.games || 0);
     var events = Number(counts.events || 0);
     var drills = Number(counts.drills || 0);
     var name = firstName((state.profile || {}).username);
 
+    var subtitle = "Seu plano de melhoria para bullet, baseado nas suas próprias partidas.";
+    if (d && !d.empty && d.date_from && d.date_to) {
+      subtitle = games + " partidas analisadas · " + fmtDate(d.date_from) + " a " + fmtDate(d.date_to) + " · bullet 1+0.";
+    }
+
+    var tmm = d && d.tmm != null ? Number(d.tmm).toFixed(1) : "—";
+    var tmmHint = d && d.rating_current ? "rating " + d.rating_current + " em bullet" : "índice de precisão";
+    var errorsHint = d && d.severity
+      ? Number(d.severity.blunder || 0) + " graves · " + Number(d.severity.mistake || 0) + " erros"
+      : "graves, erros e imprecisões";
+
+    var status = "";
+    if (!state.demo && state.dashboardError) {
+      status = '<div class="alert alert-error dash-error">' + icon("alert") +
+        '<span>' + esc(state.dashboardError) + '</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="refresh-dashboard">Tentar de novo</button></div>';
+    } else if (!state.demo && state.dashboardLoading) {
+      status = '<div class="dash-loading"><span class="spinner"></span><span>Carregando suas partidas...</span></div>';
+    }
+
+    var showSetup = !state.dashboardLoading && (done === 0 || (d && d.empty));
+
     return '' +
-      pageHead("Visão geral", "Olá, " + name, "Seu plano de melhoria para bullet, baseado nas suas próprias partidas.",
-        '<button type="button" class="btn btn-secondary" data-action="sync">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
+      pageHead("Visão geral", "Olá, " + name, subtitle,
+        '<button type="button" class="btn btn-secondary" data-action="refresh-dashboard">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
       demoBanner() +
-      (done === 0 ? setupBanner() : "") +
+      status +
+      (showSetup ? setupBanner() : "") +
       '<div class="stat-grid">' +
-        statCard("TMM", "—", "índice de precisão", "target", true) +
+        statCard("TMM", tmm, tmmHint, "target", true) +
         statCard("Partidas", String(games), done + " analisada(s)", "book") +
-        statCard("Erros", String(events), "graves, erros e imprecisões", "alert") +
+        statCard("Erros", String(events), errorsHint, "alert") +
         statCard("Exercícios", String(drills), "na fila de treino", "dumbbell") +
       '</div>' +
       '<div class="two-col">' +
-        '<section class="card focus-card">' +
-          '<div class="focus-body">' +
-            '<div class="focus-icon">♞</div>' +
-            '<span class="eyebrow">Foco recomendado</span>' +
-            '<h3>Garfo de cavalo: rei + torre</h3>' +
-            '<p>O cavalo salta, dá xeque e ataca a torre ao mesmo tempo. Antes de mover, veja as casas de onde um cavalo pode dar xeque duplo e controle o salto.</p>' +
-            '<button type="button" class="btn btn-ghost" data-action="nav" data-view="melhorias">Ver aulas ' + icon("arrow", "ico-sm") + '</button>' +
-          '</div>' +
-          '<figure class="focus-board">' +
-            '<div data-fork-board></div>' +
-            '<figcaption>Exemplo: o cavalo salta para f3 e ataca rei + torre.</figcaption>' +
-          '</figure>' +
-        '</section>' +
-        '<section class="card section-card">' +
-          '<div class="section-head"><div><h3>Plano de hoje</h3><p>Três passos curtos.</p></div>' + icon("clock") + '</div>' +
-          '<div class="plan-list">' +
-            '<div class="plan-item"><span class="plan-num">1</span><div><strong>Sincronizar partidas</strong><small>traga os jogos novos do Chess.com</small></div></div>' +
-            '<div class="plan-item"><span class="plan-num">2</span><div><strong>Revisar 3 erros</strong><small>veja a posição e o lance melhor</small></div></div>' +
-            '<div class="plan-item"><span class="plan-num">3</span><div><strong>Treinar 5 posições</strong><small>repita até acertar de memória</small></div></div>' +
-          '</div>' +
-        '</section>' +
+        focusSection(d) +
+        planSection(d) +
       '</div>' +
-      '<section class="card section-card">' +
-        '<div class="section-head"><div><h3>Últimas partidas</h3><p>As análises mais recentes aparecem aqui.</p></div>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-action="nav" data-view="revisao">Ver todas ' + icon("arrow", "ico-sm") + '</button></div>' +
-        '<div class="table-empty" aria-hidden="true">' +
-          '<div class="table-empty-row"><span></span><span></span><span></span><span></span></div>' +
-          '<div class="table-empty-row"><span></span><span></span><span></span><span></span></div>' +
-          '<div class="table-empty-row"><span></span><span></span><span></span><span></span></div>' +
-        '</div>' +
-        (done === 0
-          ? '<p class="fineprint" style="margin-top:12px">Nenhuma partida analisada ainda. Sincronize ou importe um PGN para começar.</p>'
-          : "") +
-      '</section>';
+      recentSection(d);
   }
 
   function viewMelhorias() {
@@ -585,15 +926,35 @@
 
   function mountWidgets() {
     if (!window.TMM_BOARD) return;
-    var forkHost = appEl.querySelector("[data-fork-board]");
-    if (!forkHost) return;
-    var board = window.TMM_BOARD.create(forkHost, {
-      fen: "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1",
-      orientation: "white",
-      interactive: false,
-      label: "Exemplo de garfo de cavalo: cavalo em e5 pode saltar para f3"
-    });
-    board.setArrows([{ from: "e5", to: "f3", color: "red" }]);
+    var host = appEl.querySelector("[data-focus-board]");
+    if (!host) return;
+
+    var fen = host.getAttribute("data-fen") || FALLBACK_FOCUS_FEN;
+    var orientation = host.getAttribute("data-orientation") === "black" ? "black" : "white";
+    var board;
+    try {
+      board = window.TMM_BOARD.create(host, {
+        fen: fen,
+        orientation: orientation,
+        interactive: false,
+        label: "Exemplo de garfo de cavalo: o cavalo pode dar xeque duplo"
+      });
+    } catch (error) {
+      board = window.TMM_BOARD.create(host, {
+        fen: FALLBACK_FOCUS_FEN,
+        orientation: "black",
+        interactive: false,
+        label: "Exemplo de garfo de cavalo: o cavalo pode dar xeque duplo"
+      });
+    }
+
+    var arrows = [];
+    var played = arrowFromUci(host.getAttribute("data-played"), "red");
+    var best = arrowFromUci(host.getAttribute("data-best"), "green");
+    if (played) arrows.push(played);
+    if (best) arrows.push(best);
+    if (!arrows.length) arrows.push({ from: "e5", to: "f3", color: "red" });
+    board.setArrows(arrows);
     board.el.classList.add("is-mini");
   }
 
@@ -623,6 +984,50 @@
   async function refresh() {
     var data = await TMM_API.get("/api/state");
     applyState(data);
+  }
+
+  async function fetchDashboard() {
+    if (state.demo) {
+      state.dashboard = demoDashboard();
+      state.counts = state.dashboard.counts;
+      state.dashboardError = "";
+      return;
+    }
+    if (!state.profile) {
+      state.dashboard = null;
+      return;
+    }
+    if (state.dashboardLoading) return;
+    state.dashboardLoading = true;
+    state.dashboardError = "";
+    try {
+      state.dashboard = await TMM_API.get("/api/dashboard");
+    } catch (error) {
+      state.dashboardError = error.message || "Não consegui carregar suas partidas.";
+    } finally {
+      state.dashboardLoading = false;
+    }
+  }
+
+  async function reloadDashboard() {
+    if (state.demo) {
+      state.dashboard = demoDashboard();
+      state.counts = state.dashboard.counts;
+      render();
+      return;
+    }
+    if (state.dashboardLoading) return;
+    state.dashboardLoading = true;
+    state.dashboardError = "";
+    render();
+    try {
+      state.dashboard = await TMM_API.get("/api/dashboard");
+    } catch (error) {
+      state.dashboardError = error.message || "Não consegui carregar suas partidas.";
+    } finally {
+      state.dashboardLoading = false;
+    }
+    render();
   }
 
   function setConnectBusy(busy) {
@@ -679,6 +1084,8 @@
     try {
       await TMM_API.post("/api/connect", { username: username, offline: !!offline });
       await refresh();
+      await fetchDashboard();
+      state.dashboardStale = false;
       setRoute("inicio");
       toast(offline
         ? "Conta local conectada. Importe um PGN em Configurações."
@@ -702,6 +1109,7 @@
     render();
     try {
       await TMM_API.post("/api/sync");
+      state.dashboardStale = true;
       toast("Sincronização iniciada.");
       pollSync(0);
     } catch (error) {
@@ -719,8 +1127,13 @@
       try {
         await refresh();
         render();
-        if (state.sync && state.sync.status === "running" && attempt < 30) {
+        var status = state.sync && state.sync.status;
+        if (status === "running" && attempt < 30) {
           pollSync(attempt + 1);
+        } else if (state.dashboardStale) {
+          state.dashboardStale = false;
+          await fetchDashboard();
+          render();
         }
       } catch (error) {
         if (attempt < 5) pollSync(attempt + 1);
@@ -735,6 +1148,7 @@
     if (state.demo) {
       writeLocal(DEMO_KEY, null);
       state.profile = null;
+      state.dashboard = null;
       state.booted = true;
       render();
       toast("Conta de demonstração desconectada.");
@@ -743,6 +1157,9 @@
     try {
       await TMM_API.post("/api/disconnect");
       await refresh();
+      state.dashboard = null;
+      state.dashboardError = "";
+      state.dashboardStale = false;
       render();
       toast("Conta desconectada.");
     } catch (error) {
@@ -763,6 +1180,7 @@
     }
     try {
       await refresh();
+      if (state.profile) await fetchDashboard();
     } catch (error) {
       state.error = error.message || "Não consegui falar com o servidor local. Rode ABRIR.bat e abra o endereço mostrado.";
     }
@@ -806,6 +1224,18 @@
     if (action === "sync") {
       event.preventDefault();
       doSync();
+      return;
+    }
+    if (action === "refresh-dashboard") {
+      event.preventDefault();
+      reloadDashboard();
+      return;
+    }
+    if (action === "open-game") {
+      event.preventDefault();
+      var gameId = el.getAttribute("data-game-id") || "";
+      location.hash = "#/revisao?game=" + encodeURIComponent(gameId);
+      toast("A revisão completa da partida chega no Sprint 5.");
       return;
     }
     if (action === "disconnect") {

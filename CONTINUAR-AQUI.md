@@ -1,6 +1,6 @@
 # THE MISSING MOVE — estado do projeto (handoff)
 
-> Atualizado em 2026-12-10. Este arquivo existe para você (ou outro agente)
+> Atualizado em 2026-12-11. Este arquivo existe para você (ou outro agente)
 > continuar o desenvolvimento em outra máquina sem perder contexto.
 
 ## O que é
@@ -73,12 +73,28 @@ O login é só o username público; existe fallback de importar PGN.
   32 peças iniciais, inversão de orientação, clique e2→e4, arraste g1→f3,
   xeque, último lance e seta. Sem erros de console.
 
+### Sprint 3 concluída — Início com dados reais
+- `app/web/js/app.js` busca `/api/dashboard` no boot, ao conectar, ao
+  atualizar e depois de sincronizar.
+- Cards reais: TMM, partidas analisadas, erros (graves/erros) e exercícios.
+- Foco recomendado vem do `spotlight`/`patterns` reais: mostra ocorrências,
+  partidas, custo em win-probability e monta o mini tabuleiro com a FEN do
+  exemplo, seta vermelha no lance jogado e verde no melhor lance.
+- Plano de hoje usa o padrão que mais custa pontos e a fila de exercícios.
+- Últimas partidas: adversário, cor, abertura, data, resultado, erros e TMM.
+  Clicar abre `#/revisao?game=<id>` (a tela completa entra no Sprint 5).
+- Estados de carregamento, erro com “Tentar de novo” e vazio (setup).
+- Modo demonstração agora traz um dashboard simulado completo (118 partidas,
+  padrões, últimas partidas e exemplo de garfo rei + torre).
+- Validação no navegador em 600px: 4 cards, 6 partidas, 64 casas, 2 setas,
+  sem erro de console e sem overflow horizontal. Navegação pelas 5 telas ok.
+- Versão do app atualizada para `0.3.0`.
+
 ### O que FALTA (próximos sprints)
-1. **Sprint 3 — Início** com dados reais do `/api/*`: TMM, tendência,
-   últimas partidas, foco do dia, estados de carregamento/erro.
+1. ~~**Sprint 3 — Início** com dados reais do `/api/*`~~ (concluído).
 2. **Sprint 4 — Melhorias + Aberturas** com padrões, aulas e linhas.
 3. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
-   e salto para erros.
+   e salto para erros; usar o `?game=<id>` já gerado pelo Início.
 4. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
 5. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
    exportar relatório, limpar análise.

@@ -15,7 +15,7 @@ from typing import Any, Iterator
 
 from app.core.config import settings
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 DB_PATH = settings.data / "app.db"
 
 SCHEMA = """
