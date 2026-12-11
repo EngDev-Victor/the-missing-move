@@ -14,6 +14,15 @@
 
   var DEMO_KEY = "tmm.demo.profile";
   var IS_DEMO = /^(file|oc-preview):$/.test(location.protocol) || new URLSearchParams(location.search).has("demo");
+  function IS_WEB() {
+    try {
+      if (IS_DEMO) return false;
+      if (window.TMM_WEB && TMM_WEB.isForcedWeb && TMM_WEB.isForcedWeb()) return true;
+      var q = new URLSearchParams(location.search);
+      if (q.get("web") === "1" || q.get("mode") === "web") return true;
+      return localStorage.getItem("tmm.mode") === "web";
+    } catch (err) { return false; }
+  }
   var PIECES = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 
   var state = {
@@ -25,7 +34,7 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.7.0",
+    version: "0.8.0",
     page: "inicio",
     error: "",
     pendingOffline: "",
@@ -1088,6 +1097,49 @@
       }
     }
     return html;
+  }
+
+  function renderWebLogin() {
+    return '' +
+      '<div class="connect-wrap">' +
+        '<div class="connect-card">' +
+          '<div class="brand-mark large">♞</div>' +
+          '<p class="eyebrow">The Missing Move</p>' +
+          '<h1>Entrar</h1>' +
+          '<p class="connect-lead">Acesso web protegido por senha. A análise roda no seu navegador.</p>' +
+          '<form class="connect-form" data-web-login-form>' +
+            '<label class="field-label" for="web-password">Senha</label>' +
+            '<input id="web-password" class="input" type="password" placeholder="Senha de acesso" autocomplete="current-password" required />' +
+            '<label class="field-label" for="web-username">Usuário do Chess.com</label>' +
+            '<input id="web-username" class="input" type="text" placeholder="ex.: Rakerls" autocomplete="username" required />' +
+            '<button type="submit" class="btn btn-primary btn-block">Entrar</button>' +
+          '</form>' +
+          '<p class="connect-note">Para uso pessoal (até 5 pessoas). A senha é definida no app antes de publicar.</p>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function renderWebConnect() {
+    var session = (window.TMM_WEB && TMM_WEB.getSession && TMM_WEB.getSession()) || {};
+    var username = esc(session.username || "Rakerls");
+    return '' +
+      '<div class="connect-wrap">' +
+        '<div class="connect-card">' +
+          '<div class="brand-mark large">♞</div>' +
+          '<p class="eyebrow">The Missing Move</p>' +
+          '<h1>Conectar conta</h1>' +
+          '<p class="connect-lead">Use seu usuário oficial do Chess.com. No modo web, a análise e os dados ficam neste navegador.</p>' +
+          '<form class="connect-form" data-connect-form>' +
+            '<label class="field-label" for="username">Usuário Chess.com</label>' +
+            '<input id="username" class="input" type="text" placeholder="ex.: Rakerls" autocomplete="username" required value="' + username + '" />' +
+            '<button type="submit" class="btn btn-primary btn-block">Continuar</button>' +
+          '</form>' +
+          '<div class="connect-divider"><span>ou</span></div>' +
+          '<button type="button" class="btn btn-secondary btn-block" data-action="connect-offline">Usar sem sincronizar</button>' +
+          '<p class="connect-note">Modo web (MVP): importação/sync/análise automática ainda em construção. Você já pode entrar e navegar.</p>' +
+          '<div class="card-actions" style="margin-top:14px;justify-content:center;"><button type="button" class="btn btn-secondary btn-sm" data-action="web-logout">Sair</button></div>' +
+        '</div>' +
+      '</div>';
   }
 
   function renderConnect() {
@@ -2486,8 +2538,12 @@
       appEl.innerHTML = renderBoot();
       return;
     }
+    if (IS_WEB() && !(window.TMM_WEB && TMM_WEB.isAuthed())) {
+      appEl.innerHTML = renderWebLogin();
+      return;
+    }
     if (!state.profile) {
-      appEl.innerHTML = renderConnect();
+      appEl.innerHTML = IS_WEB() ? renderWebConnect() : renderConnect();
       return;
     }
     if (!location.hash) {
@@ -2983,6 +3039,31 @@
         : "");
   }
 
+  async function doWebLogin() {
+    var passEl = document.getElementById("web-password");
+    var userEl = document.getElementById("web-username");
+    var password = passEl ? passEl.value : "";
+    var username = userEl ? userEl.value.trim() : "";
+    if (!username) { toast("Digite seu usuário do Chess.com.", "error"); return; }
+    if (!password) { toast("Digite a senha.", "error"); return; }
+    try {
+      await TMM_WEB.login(password, username);
+      toast("Acesso liberado.");
+      // pre-set profile so user lands inside
+      try {
+        await TMM_API.post("/api/profile", { username: username });
+        await refresh();
+        await fetchDashboard();
+      } catch (e) {
+        // still let them in
+      }
+      state.booted = true;
+      render();
+    } catch (error) {
+      toast(error.message || "Não consegui entrar.", "error");
+    }
+  }
+
   async function doConnect(offline) {
     var input = document.getElementById("username");
     var username = (input && input.value ? input.value : "").trim().replace(/^@+/, "");
@@ -3019,10 +3100,16 @@
       invalidateMelhorias();
       state.dashboardStale = false;
       setRoute("inicio");
-      toast(offline
-        ? "Conta local conectada. Importe um PGN em Configurações."
-        : "Conta conectada. Buscando suas partidas...");
-      if (!offline) pollSync(0);
+      if (IS_WEB()) {
+        toast(offline
+          ? "Modo local pronto. Importe um PGN em Configurações (quando a análise web estiver ativa)."
+          : "Conta conectada. Sync web chega no Sprint W4; por enquanto use Importar PGN.");
+      } else {
+        toast(offline
+          ? "Conta local conectada. Importe um PGN em Configurações."
+          : "Conta conectada. Buscando suas partidas...");
+        if (!offline) pollSync(0);
+      }
     } catch (error) {
       state.pendingOffline = (error.detail && error.detail.can_offline) ? username : "";
       setConnectError(error.message || "Não consegui conectar. Tente de novo.", !!state.pendingOffline);
@@ -3251,11 +3338,36 @@
       render();
       return;
     }
+    if (IS_WEB()) {
+      state.web = true;
+      try {
+        if (window.TMM_WEB && TMM_WEB.isAuthed()) {
+          await refresh();
+          if (state.profile) await fetchDashboard();
+        }
+      } catch (error) {
+        state.error = error.message || "Não consegui carregar os dados locais.";
+      }
+      state.booted = true;
+      render();
+      return;
+    }
     try {
       await refresh();
       if (state.profile) await fetchDashboard();
     } catch (error) {
-      state.error = error.message || "Não consegui falar com o servidor local. Rode ABRIR.bat e abra o endereço mostrado.";
+      // Sem backend local: ativa modo web automaticamente (MVP web).
+      try { localStorage.setItem("tmm.mode", "web"); } catch (e) {}
+      state.web = true;
+      state.error = "";
+      try {
+        if (window.TMM_WEB && TMM_WEB.isAuthed()) {
+          await refresh();
+          if (state.profile) await fetchDashboard();
+        }
+      } catch (e2) {
+        state.error = e2.message || "Não consegui carregar os dados locais.";
+      }
     }
     state.booted = true;
     render();
@@ -3269,6 +3381,10 @@
     if (event.target && event.target.matches("[data-connect-form]")) {
       event.preventDefault();
       doConnect(false);
+    }
+    if (event.target && event.target.matches("[data-web-login-form]")) {
+      event.preventDefault();
+      doWebLogin();
     }
   });
 
@@ -3285,6 +3401,15 @@
     if (action === "connect-offline") {
       event.preventDefault();
       doConnect(true);
+      return;
+    }
+    if (action === "web-logout") {
+      event.preventDefault();
+      if (window.TMM_WEB) TMM_WEB.clearSession();
+      state.profile = null;
+      state.dashboard = null;
+      toast("Você saiu.");
+      render();
       return;
     }
     if (action === "demo-connect") {

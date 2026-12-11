@@ -21,6 +21,10 @@ O login é só o username público; existe fallback de importar PGN.
 
 > Sprints 1-8 do app web implementadas (frontend+backend locais). Falta validação
 > real em Windows e com dados reais do Chess.com.
+>
+> MVP web (em construção): login por senha universal + usuário Chess.com,
+> modo web com armazenamento local (IndexedDB). Análise no navegador (Stockfish WASM),
+> sync web e importação PGN web ainda pendentes.
 
 ### Pronto e testado antes
 - Pipeline completo de análise: `app/pipeline`, `app/classify`, `app/features`,
@@ -256,3 +260,25 @@ data/
   quer parar isso principalmente na abertura.
 - Idioma da interface: português do Brasil.
 - Estilo: Chess.com escuro, verde, cards, tabuleiro.
+
+## MVP Web (em construção)
+
+### Decisões
+- Acesso: **senha universal** + **usuário oficial do Chess.com**.
+- Sem custo de análise no servidor: análise deve rodar no navegador (Stockfish WASM).
+- Dados: IndexedDB no navegador (por dispositivo), com export/import depois.
+- Hospedagem alvo: estática (Cloudflare Pages/Netlify/GitHub Pages).
+
+### Feito (W0/W1 início)
+- `app/web/js/web.js`: sessão web (senha universal + username Chess.com), flag de modo web.
+- `app/web/js/web-repo.js`: IndexedDB (profile/settings/games/drills/counts básicos).
+- `app/web/js/api.js`: adaptador modo web (fallback quando não há backend local).
+- `app/web/js/app.js`: tela de login web (senha + usuário), fallback automático para modo web quando `/api/state` falha.
+- Senha padrão no código (trocar antes de publicar): `rakerls2026` em `app/web/js/web.js`.
+
+### Falta (próximos sprints web)
+- W2: Stockfish WASM em Web Worker + fila de análise no navegador.
+- W3: portar classificação/motivos/lições (inclui garfo rei+torre) para JS.
+- W4: importar PGN no navegador e sync Chess.com (com fallback para CORS/proxy mínimo).
+- W5: ligar Início/Revisão/Melhorias/Treino ao pipeline web completo.
+- W6: deploy estático + proteção por senha na hospedagem (ou manter gate do app) + testes mobile.
