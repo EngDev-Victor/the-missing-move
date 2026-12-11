@@ -25,7 +25,7 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.4.0",
+    version: "0.5.0",
     page: "inicio",
     error: "",
     pendingOffline: "",
@@ -46,7 +46,16 @@
     openingsError: "",
     openingsColor: "all",
     activePattern: "",
-    activeExample: 0
+    activeExample: 0,
+    reviewGames: [],
+    reviewGamesLoading: false,
+    reviewGamesError: "",
+    reviewSelectedId: null,
+    reviewPayload: null,
+    reviewLoading: false,
+    reviewError: "",
+    reviewPly: null,
+    reviewFilter: "all"
   };
 
   var FALLBACK_FOCUS_FEN = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
@@ -539,6 +548,258 @@
     };
   }
 
+  function demoReviewGames() {
+    return (demoDashboard().recent || []).map(function (g) {
+      return {
+        id: g.id,
+        date: g.date,
+        end_time: g.date ? g.date + "T12:00:00Z" : "",
+        opponent: g.opponent,
+        opponent_rating: g.opponent_rating,
+        player_color: g.player_color,
+        player_rating: 548,
+        result: g.result,
+        result_reason: g.result === "loss" ? "xeque-mate" : (g.result === "win" ? "desistência" : "acordo"),
+        time_control: "60+0",
+        opening: g.opening,
+        opening_eco: "",
+        url: g.url || "",
+        status: "done",
+        error_count: (g.blunders || 0) + (g.mistakes || 0),
+        blunders: g.blunders || 0,
+        mistakes: g.mistakes || 0,
+        acpl_wp: g.acpl_wp,
+        tmm: g.tmm
+      };
+    });
+  }
+
+  function demoReviewPayload(gameId) {
+    var games = demoReviewGames();
+    var base = null;
+    for (var i = 0; i < games.length; i++) {
+      if (Number(games[i].id) === Number(gameId)) { base = games[i]; break; }
+    }
+    if (!base) base = games[0];
+    var white = base.player_color === "white";
+    var opp = base.opponent || "Adversário";
+
+    // Sequência curta mas coerente: Italiana / posição do garfo tema do projeto.
+    // Plys 1-based (1=e4,2=e5,...). O erro principal é h3?? permitindo Nf3+ garfo rei+torre.
+    var moves = [
+      { ply: 1, move_number: 1, mover: "white", is_player: white, uci: "e2e4", san: "e4", fen_before: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", fen_after: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", cp_best: 35, cp_played: 35, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 59.2, best_uci: "e2e4", best_san: "e4", pv_san: "e4 e5 Nf3" },
+      { ply: 2, move_number: 1, mover: "black", is_player: !white, uci: "e7e5", san: "e5", fen_before: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", fen_after: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", cp_best: 30, cp_played: 30, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 58.8, best_uci: "e7e5", best_san: "e5", pv_san: "e5 Nf3 Nc6" },
+      { ply: 3, move_number: 2, mover: "white", is_player: white, uci: "g1f3", san: "Nf3", fen_before: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", fen_after: "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", cp_best: 32, cp_played: 32, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 57.1, best_uci: "g1f3", best_san: "Nf3", pv_san: "Nf3 Nc6 Bc4" },
+      { ply: 4, move_number: 2, mover: "black", is_player: !white, uci: "b8c6", san: "Nc6", fen_before: "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", fen_after: "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", cp_best: 28, cp_played: 28, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 57.5, best_uci: "b8c6", best_san: "Nc6", pv_san: "Nc6 Bc4 Nf6" },
+      { ply: 5, move_number: 3, mover: "white", is_player: white, uci: "f1c4", san: "Bc4", fen_before: "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", fen_after: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", cp_best: 30, cp_played: 30, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 55.0, best_uci: "f1c4", best_san: "Bc4", pv_san: "Bc4 Bc5 O-O" },
+      { ply: 6, move_number: 3, mover: "black", is_player: !white, uci: "f8c5", san: "Bc5", fen_before: "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", fen_after: "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", cp_best: 25, cp_played: 25, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 56.1, best_uci: "f8c5", best_san: "Bc5", pv_san: "Bc5 c3 Nf6" },
+      { ply: 7, move_number: 4, mover: "white", is_player: white, uci: "e1g1", san: "O-O", fen_before: "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", fen_after: "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4", cp_best: 40, cp_played: 40, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 53.4, best_uci: "e1g1", best_san: "O-O", pv_san: "O-O Nf6 d3" },
+      { ply: 8, move_number: 4, mover: "black", is_player: !white, uci: "g8f6", san: "Nf6", fen_before: "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 b kq - 5 4", fen_after: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 6 5", cp_best: 35, cp_played: 35, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 54.0, best_uci: "g8f6", best_san: "Nf6", pv_san: "Nf6 d3 d6" },
+
+      // Meio-jogo simplificado até a posição tema.
+      { ply: 9, move_number: 5, mover: "white", is_player: white, uci: "d2d3", san: "d3", fen_before: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 6 5", fen_after: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 b kq - 0 5", cp_best: 20, cp_played: 18, mate_best: null, wp_loss: 0.002, phase: "abertura", clock: 50.2, best_uci: "d2d3", best_san: "d3", pv_san: "d3 d6 c3" },
+      { ply: 10, move_number: 5, mover: "black", is_player: !white, uci: "d7d6", san: "d6", fen_before: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 b kq - 0 5", fen_after: "r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 w kq - 0 6", cp_best: 18, cp_played: 18, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 52.3, best_uci: "d7d6", best_san: "d6", pv_san: "d6 c3 a6" },
+      { ply: 11, move_number: 6, mover: "white", is_player: white, uci: "c2c3", san: "c3", fen_before: "r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 w kq - 0 6", fen_after: "r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 b kq - 0 6", cp_best: 22, cp_played: 22, mate_best: null, wp_loss: 0.0, phase: "abertura", clock: 48.7, best_uci: "c2c3", best_san: "c3", pv_san: "c3 a6 Bb3" },
+      { ply: 12, move_number: 6, mover: "black", is_player: !white, uci: "a7a6", san: "a6", fen_before: "r1bqk2r/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 b kq - 0 6", fen_after: "r1bqk2r/1pp2ppp/p1np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w kq - 0 7", cp_best: 20, cp_played: 20, mate_best: null, wp_loss: 0.0, phase: "meio-jogo", clock: 49.9, best_uci: "a7a6", best_san: "a6", pv_san: "a6 Bb3 Ba7" }
+    ];
+
+    // Monta uma posição simplificada para o momento do erro (tema do projeto).
+    // Vamos inserir lances que levam a uma posição tipo: brancas com Re1, pretas com cavalo ativo.
+    var forkBefore = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 w - - 0 24";
+    var forkAfterBad = "6k1/5ppp/8/4n3/8/7P/5PP1/4R1K1 b - - 0 24"; // h3
+    var forkAfterBest = "6k1/5ppp/8/4n3/8/8/5PPP/4RK2 b - - 1 24"; // Rf1
+    // Depois do erro, cavalo dá garfo (simplificado)
+    var forkReply = "6k1/5ppp/8/8/8/5n1P/5PP1/4R1K1 w - - 1 25"; // Nf3+
+
+    moves.push({ ply: 45, move_number: 23, mover: "black", is_player: !white, uci: "c6e5", san: "Ne5", fen_before: "6k1/5ppp/2n5/8/8/8/5PPP/4R1K1 b - - 0 23", fen_after: forkBefore.replace(" w ", " b ").replace(" 0 24", " 0 23"), cp_best: -20, cp_played: -20, mate_best: null, wp_loss: 0.0, phase: "meio-jogo", clock: 8.4, best_uci: "c6e5", best_san: "Ne5", pv_san: "Ne5 Rf1" });
+    // Corrige fen_before/after da transição
+    moves[moves.length - 1].fen_after = forkBefore;
+
+    // Lance do erro (jogador)
+    var blunderPly = {
+      ply: 46,
+      move_number: 24,
+      mover: white ? "white" : "black",
+      is_player: true,
+      uci: "h2h3",
+      san: "h3",
+      fen_before: forkBefore,
+      fen_after: forkAfterBad,
+      cp_best: 15,
+      cp_played: -320,
+      mate_best: null,
+      wp_loss: 0.31,
+      phase: "meio-jogo",
+      clock: 6.1,
+      best_uci: "e1f1",
+      best_san: "Rf1",
+      pv_san: "Rf1 Nc4 Kf2"
+    };
+    moves.push(blunderPly);
+
+    // Resposta do adversário explorando
+    moves.push({ ply: 47, move_number: 24, mover: white ? "black" : "white", is_player: false, uci: "e5f3", san: "Nf3+", fen_before: forkAfterBad, fen_after: forkReply, cp_best: -310, cp_played: -310, mate_best: null, wp_loss: 0.0, phase: "meio-jogo", clock: 7.2, best_uci: "e5f3", best_san: "Nf3+", pv_san: "Nf3+ Kh1 Nxe1" });
+
+    // Mais alguns lances até o fim
+    moves.push({ ply: 48, move_number: 25, mover: white ? "white" : "black", is_player: true, uci: "g1h1", san: "Kh1", fen_before: forkReply, fen_after: "6k1/5ppp/8/8/8/5n1P/5PP1/4R2K b - - 3 25", cp_best: -520, cp_played: -620, mate_best: null, wp_loss: 0.05, phase: "final", clock: 3.2, best_uci: "g1f2", best_san: "Kf2", pv_san: "Kf2 Nxe1 Kxe1" });
+    moves.push({ ply: 49, move_number: 25, mover: white ? "black" : "white", is_player: false, uci: "f3e1", san: "Nxe1", fen_before: "6k1/5ppp/8/8/8/5n1P/5PP1/4R2K b - - 3 25", fen_after: "6k1/5ppp/8/8/8/7P/5PP1/4n2K w - - 0 26", cp_best: -700, cp_played: -700, mate_best: null, wp_loss: 0.0, phase: "final", clock: 5.0, best_uci: "f3e1", best_san: "Nxe1", pv_san: "Nxe1 Rxe1" });
+
+    // Ajusta mover/is_player conforme cor do jogador (a demo assume jogador de brancas para simplicidade visual;
+    // se a partida demo for de pretas, invertemos os flags de jogador para manter coerência básica)
+    if (!white) {
+      for (var m = 0; m < moves.length; m++) {
+        moves[m].is_player = !moves[m].is_player;
+      }
+      // para o caso de pretas, o erro principal ainda faz sentido como "lance do jogador" no exemplo
+      // mas simplificamos: mantemos a narrativa do garfo como destaque.
+      blunderPly.is_player = true;
+    }
+
+    var blunderEvent = {
+      id: 9001,
+      game_id: base.id,
+      ply: 46,
+      move_number: 24,
+      played_uci: "h2h3",
+      san: "h3",
+      best_uci: "e1f1",
+      best_san: "Rf1",
+      pv_san: "Rf1 Nc4 Kf2 Nd2",
+      eval_before: 0.15,
+      eval_after: -3.2,
+      wp_loss: 0.31,
+      cp_loss: 335,
+      severity: "blunder",
+      primary_tag: "fork_allowed",
+      tags: ["fork_allowed", "loose_piece"],
+      motif: "knight_fork_king_rook",
+      phase: "meio-jogo",
+      clock: 6.1,
+      confidence: "high",
+      fen_before: forkBefore,
+      fen_after: forkAfterBad,
+      opening: base.opening,
+      player_color: base.player_color,
+      opponent: opp,
+      date: base.date,
+      url: base.url || "",
+      lesson: demoLesson({
+        played: "h3",
+        best: "Rf1",
+        move_number: 24,
+        clock: 6.1,
+        opening: base.opening,
+        opponent: opp,
+        fen: forkBefore,
+        best_uci: "e1f1",
+        played_uci: "h2h3",
+        player_color: base.player_color,
+        why: "Depois de h3, o cavalo entra em f3 com xeque e ataca a torre em e1 ao mesmo tempo. O rei precisa responder ao xeque e a torre cai na sequência.",
+        rule: "Antes de empurrar peão do roque, confira os saltos de cavalo. Se um cavalo pode dar xeque e atacar uma peça valiosa, tire a peça da mira ou controle a casa de salto.",
+        cost_pct: 31
+      })
+    };
+
+    var inaccuracyEvent = {
+      id: 9002,
+      game_id: base.id,
+      ply: 48,
+      move_number: 25,
+      played_uci: "g1h1",
+      san: "Kh1",
+      best_uci: "g1f2",
+      best_san: "Kf2",
+      pv_san: "Kf2 Nxe1 Kxe1",
+      eval_before: -5.2,
+      eval_after: -6.2,
+      wp_loss: 0.05,
+      cp_loss: 100,
+      severity: "inaccuracy",
+      primary_tag: "hanging_piece",
+      tags: ["hanging_piece"],
+      motif: "",
+      phase: "final",
+      clock: 3.2,
+      confidence: "medium",
+      fen_before: forkReply,
+      fen_after: "6k1/5ppp/8/8/8/5n1P/5PP1/4R2K b - - 3 25",
+      opening: base.opening,
+      player_color: base.player_color,
+      opponent: opp,
+      date: base.date,
+      url: base.url || "",
+      lesson: demoLesson({
+        headline: "Peça pendurada: a torre em e1",
+        tag: "hanging_piece",
+        tag_label: "Peça pendurada",
+        motif: "",
+        motif_label: "",
+        severity: "inaccuracy",
+        severity_label: "imprecisão",
+        played: "Kh1",
+        best: "Kf2",
+        why: "Kh1 permite Nxe1 e a torre some. Kf2 ainda perde material, mas era a defesa mais resistente porque tenta manter peças no tabuleiro.",
+        rule: "Quando você já está pior, procure o lance que deixa mais defesa. Mas antes de tudo, confira qual peça pode ser capturada no próximo lance.",
+        checklist: ["Veja todas as capturas do adversário.", "Compare as defesas antes de mover o rei.", "Não entregue peça sem necessidade."],
+        cost_pct: 5,
+        phase: "final",
+        phase_label: "final",
+        move_number: 25,
+        clock: 3.2,
+        opening: base.opening,
+        opponent: opp,
+        fen: forkReply,
+        best_uci: "g1f2",
+        played_uci: "g1h1",
+        player_color: base.player_color
+      })
+    };
+
+    var events = [blunderEvent, inaccuracyEvent];
+    var eventsByPly = {};
+    events.forEach(function (ev) { eventsByPly[String(ev.ply)] = ev; });
+
+    return {
+      game: {
+        id: base.id,
+        platform: "demo",
+        date: base.date,
+        end_time: base.date ? base.date + "T12:00:00Z" : "",
+        time_control: "60+0",
+        player_color: base.player_color,
+        player_rating: 548,
+        opponent: opp,
+        opponent_rating: base.opponent_rating,
+        result: base.result,
+        result_reason: base.result_reason,
+        opening_eco: "C50",
+        opening: base.opening,
+        url: base.url || "",
+        status: "done",
+        error: "",
+        tmm: base.tmm,
+        acpl_wp: base.acpl_wp,
+        blunders: base.blunders,
+        mistakes: base.mistakes,
+        player_moves: 26,
+        ply_count: moves.length
+      },
+      moves: moves,
+      events: events,
+      events_by_ply: eventsByPly,
+      stats: {
+        acpl_wp: base.acpl_wp || 0.048,
+        tmm: base.tmm || 55.0,
+        player_moves: 26,
+        blunders: 1,
+        mistakes: 0,
+        inaccuracies: 1,
+        cost_wp: 0.36
+      },
+      status: "done"
+    };
+  }
+
   function applyDemoChrome() {
     state.dashboard = demoDashboard();
     state.counts = state.dashboard.counts;
@@ -563,6 +824,22 @@
   function currentRoute() {
     var raw = location.hash.replace(/^#\/?/, "").split("?")[0];
     return raw || "inicio";
+  }
+
+  function hashQuery() {
+    var hash = location.hash || "";
+    var idx = hash.indexOf("?");
+    var out = {};
+    if (idx === -1) return out;
+    var params = new URLSearchParams(hash.slice(idx + 1));
+    params.forEach(function (value, key) { out[key] = value; });
+    return out;
+  }
+
+  function routeGameId() {
+    var q = hashQuery();
+    var id = Number(q.game || 0);
+    return id > 0 ? id : null;
   }
 
   function setRoute(page) {
@@ -606,6 +883,45 @@
     if (status === "error") return "dot-red";
     if (status === "ok") return "dot-green";
     return "dot-yellow";
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "—";
+    var s = String(iso).slice(0, 10);
+    var parts = s.split("-");
+    if (parts.length !== 3) return s;
+    return parts[2] + "/" + parts[1] + "/" + parts[0].slice(2);
+  }
+
+  function resultLabel(result) {
+    return ({ win: "Vitória", loss: "Derrota", draw: "Empate" })[result] || "—";
+  }
+
+  function resultClass(result) {
+    return ({ win: "is-win", loss: "is-loss", draw: "is-draw" })[result] || "";
+  }
+
+  function colorLabel(color) {
+    return color === "white" ? "Brancas" : (color === "black" ? "Pretas" : "—");
+  }
+
+  function severityLabel(sev) {
+    return ({ blunder: "Erro grave", mistake: "Erro", inaccuracy: "Imprecisão" })[sev] || "Lance";
+  }
+
+  function severityShort(sev) {
+    return ({ blunder: "??", mistake: "?", inaccuracy: "?!" })[sev] || "";
+  }
+
+  function signed(n, digits) {
+    if (n == null || isNaN(n)) return "—";
+    var v = Number(n);
+    var s = v > 0 ? "+" : "";
+    return s + v.toFixed(digits == null ? 2 : digits);
+  }
+
+  function clamp(n, a, b) {
+    return Math.max(a, Math.min(b, n));
   }
 
   function statCard(label, value, hint, iconName, green) {
@@ -1375,19 +1691,354 @@
       body;
   }
 
+  function reviewStatusBadge(game) {
+    var st = (game && game.status) || "pending";
+    if (st === "done") return '<span class="pill pill-green">Analisada</span>';
+    if (st === "running") return '<span class="pill pill-blue">Analisando</span>';
+    if (st === "error") return '<span class="pill pill-red">Erro</span>';
+    return '<span class="pill pill-muted">Na fila</span>';
+  }
+
+  function renderReviewGameList() {
+    var games = state.reviewGames || [];
+    if (state.reviewGamesLoading) {
+      return '<div class="review-games-list">' +
+        '<div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div><div class="skeleton sk-line"></div>' +
+      '</div>';
+    }
+    if (state.reviewGamesError) {
+      return '<div class="empty-block small"><span class="empty-icon">' + icon("alert") + '</span>' +
+        '<h3>Não deu para carregar</h3><p>' + esc(state.reviewGamesError) + '</p>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="review-reload">Tentar de novo</button></div>';
+    }
+    if (!games.length) {
+      return '<div class="empty-block small"><span class="empty-icon">' + icon("book") + '</span>' +
+        '<h3>Nenhuma partida</h3><p>Sincronize para trazer suas partidas do Chess.com.</p>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar</button></div>';
+    }
+
+    var items = games.map(function (g) {
+      var selected = Number(state.reviewSelectedId) === Number(g.id);
+      var errCount = Number(g.error_count != null ? g.error_count : ((g.blunders || 0) + (g.mistakes || 0)));
+      var meta = fmtDate(g.date) + " · " + colorLabel(g.player_color);
+      var sub = (g.opening || "Abertura desconhecida");
+      var right = g.status === "done" ? (g.tmm != null ? ("TMM " + Number(g.tmm).toFixed(0)) : (errCount + " erros")) : "";
+      return '' +
+        '<button type="button" class="review-game-item' + (selected ? ' is-selected' : '') + '" data-action="review-select" data-game-id="' + esc(g.id) + '">' +
+          '<div class="review-game-main">' +
+            '<div class="review-game-top">' +
+              '<strong class="review-game-opponent">' + esc(g.opponent || "Adversário") + '</strong>' +
+              '<span class="result-pill ' + resultClass(g.result) + '">' + esc(resultLabel(g.result)) + '</span>' +
+            '</div>' +
+            '<div class="review-game-sub">' + esc(sub) + '</div>' +
+            '<div class="review-game-meta">' + esc(meta) + (right ? ' · <span class="muted">' + esc(right) + '</span>' : '') + '</div>' +
+          '</div>' +
+          '<div class="review-game-side">' +
+            (g.status !== "done" ? reviewStatusBadge(g) : (errCount > 0 ? '<span class="err-count">' + errCount + '</span>' : '<span class="ok-count">✓</span>')) +
+          '</div>' +
+        '</button>';
+    }).join("");
+
+    return '<div class="review-games-list">' + items + '</div>';
+  }
+
+  function findEventForPly(payload, ply) {
+    var events = (payload && payload.events) || [];
+    for (var i = 0; i < events.length; i++) {
+      if (Number(events[i].ply) === Number(ply)) return events[i];
+    }
+    return null;
+  }
+
+  function renderEvalGraph(payload) {
+    var moves = (payload && payload.moves) || [];
+    if (!moves.length) {
+      return '<div class="eval-empty">O gráfico aparece quando a partida tiver lances analisados.</div>';
+    }
+    var W = 600;
+    var H = 140;
+    var padX = 8;
+    var padY = 10;
+    var mid = H / 2;
+    var usableH = (H / 2) - padY;
+    var n = moves.length;
+    var step = n > 1 ? (W - padX * 2) / (n - 1) : 0;
+
+    function evalToY(mv) {
+      var cp = mv.cp_played;
+      if (cp == null && mv.cp_best != null) cp = mv.cp_best;
+      var v = 0;
+      if (mv.mate_best != null && cp == null) {
+        v = mv.mate_best > 0 ? 1000 : -1000;
+      } else {
+        v = Number(cp || 0);
+      }
+      v = clamp(v, -1000, 1000);
+      var norm = Math.max(-1, Math.min(1, v / 1000));
+      return mid - (norm * usableH);
+    }
+
+    var pts = [];
+    for (var i = 0; i < n; i++) {
+      var x = padX + (n > 1 ? i * step : (W / 2));
+      pts.push({ x: x, y: evalToY(moves[i]), ply: moves[i].ply });
+    }
+
+    var linePoints = pts.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
+    var areaPoints = pts.map(function (p) { return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ") +
+      " " + (padX + (n > 1 ? (n - 1) * step : (W / 2))).toFixed(1) + "," + mid.toFixed(1) +
+      " " + padX.toFixed(1) + "," + mid.toFixed(1);
+
+    var markers = "";
+    for (var j = 0; j < pts.length; j++) {
+      var ev = findEventForPly(payload, pts[j].ply);
+      if (!ev) continue;
+      var color = ev.severity === "blunder" ? "#e06c6c" : (ev.severity === "mistake" ? "#f0c15c" : "#6aa8e8");
+      markers += '<circle cx="' + pts[j].x.toFixed(1) + '" cy="' + pts[j].y.toFixed(1) + '" r="3.5" fill="' + color + '" stroke="#1e1d1a" stroke-width="1" />';
+    }
+
+    var sel = "";
+    var curIdx = reviewPlyIndex();
+    if (curIdx >= 0 && pts[curIdx]) {
+      sel = '<line x1="' + pts[curIdx].x.toFixed(1) + '" y1="' + padY + '" x2="' + pts[curIdx].x.toFixed(1) + '" y2="' + (H - padY) + '" stroke="#81b64c" stroke-width="1.5" opacity="0.8" />' +
+        '<circle cx="' + pts[curIdx].x.toFixed(1) + '" cy="' + pts[curIdx].y.toFixed(1) + '" r="4.5" fill="#81b64c" stroke="#1e1d1a" stroke-width="1.5" />';
+    }
+
+    var hitAreas = "";
+    for (var k = 0; k < pts.length; k++) {
+      var x0 = k === 0 ? 0 : (pts[k - 1].x + pts[k].x) / 2;
+      var x1 = k === pts.length - 1 ? W : (pts[k].x + pts[k + 1].x) / 2;
+      hitAreas += '<rect x="' + x0.toFixed(1) + '" y="0" width="' + Math.max(1, x1 - x0).toFixed(1) + '" height="' + H + '" fill="transparent" class="eval-hit" data-action="review-ply" data-ply="' + esc(pts[k].ply) + '"><title>Lance ' + esc(pts[k].ply) + '</title></rect>';
+    }
+
+    return '' +
+      '<div class="eval-graph-wrap">' +
+        '<svg class="eval-graph" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="Gráfico de avaliação da partida">' +
+          '<rect x="0" y="0" width="' + W + '" height="' + mid + '" fill="rgba(242,240,234,0.06)" />' +
+          '<rect x="0" y="' + mid + '" width="' + W + '" height="' + mid + '" fill="rgba(0,0,0,0.18)" />' +
+          '<line x1="0" y1="' + mid + '" x2="' + W + '" y2="' + mid + '" stroke="#5a5853" stroke-width="1" stroke-dasharray="4 3" />' +
+          '<polygon points="' + areaPoints + '" fill="rgba(129,182,76,0.18)" />' +
+          '<polyline points="' + linePoints + '" fill="none" stroke="#d6d2c8" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />' +
+          markers + sel + hitAreas +
+        '</svg>' +
+        '<div class="eval-legend"><span><i class="lg-dot lg-white"></i>Brancas melhor</span><span><i class="lg-dot lg-red"></i>Grave</span><span><i class="lg-dot lg-yellow"></i>Erro</span><span><i class="lg-dot lg-blue"></i>Imprecisão</span></div>' +
+      '</div>';
+  }
+
+  function renderMovePill(mv, ev, currentPly) {
+    if (!mv) return '<span class="move-pill is-empty">…</span>';
+    var ply = Number(mv.ply);
+    var sev = ev ? ev.severity : "";
+    var cls = "move-pill";
+    if (ply === currentPly) cls += " is-current";
+    if (ev) cls += " is-error sev-" + sev;
+    if (mv.is_player) cls += " is-player";
+    var mark = ev ? '<span class="move-mark">' + esc(severityShort(sev)) + '</span>' : "";
+    var label = (mv.san || mv.uci || "?");
+    return '<button type="button" class="' + cls + '" data-action="review-ply" data-ply="' + esc(ply) + '" title="' + esc(ev ? (severityLabel(sev)) : ("Lance " + ply)) + '">' +
+      '<span class="move-san">' + esc(label) + '</span>' + mark +
+    '</button>';
+  }
+
+  function renderMoveList(payload) {
+    var moves = (payload && payload.moves) || [];
+    if (!moves.length) return '<div class="empty-block small"><p>Nenhum lance salvo para esta partida.</p></div>';
+    var filter = state.reviewFilter || "all";
+    var eventsByPly = {};
+    ((payload && payload.events) || []).forEach(function (ev) { eventsByPly[String(ev.ply)] = ev; });
+    var currentPly = Number(state.reviewPly || 0);
+    var byNumber = {};
+    var order = [];
+    for (var i = 0; i < moves.length; i++) {
+      var mv = moves[i];
+      var num = mv.move_number || Math.ceil((mv.ply || i + 1) / 2);
+      if (!byNumber[num]) { byNumber[num] = { number: num, white: null, black: null }; order.push(num); }
+      var side = mv.mover === "black" ? "black" : "white";
+      byNumber[num][side] = mv;
+    }
+    var rows = [];
+    for (var r = 0; r < order.length; r++) {
+      var row = byNumber[order[r]];
+      var w = row.white;
+      var b = row.black;
+      var wEv = w ? eventsByPly[String(w.ply)] : null;
+      var bEv = b ? eventsByPly[String(b.ply)] : null;
+      if (filter === "errors" && !wEv && !bEv) continue;
+      rows.push('<div class="move-row"><span class="move-num">' + esc(row.number) + '.</span>' + renderMovePill(w, wEv, currentPly) + renderMovePill(b, bEv, currentPly) + '</div>');
+    }
+    if (!rows.length) return '<div class="empty-block small"><p>Nenhum erro neste filtro.</p><button type="button" class="btn btn-secondary btn-sm" data-action="review-filter" data-filter="all">Mostrar todos</button></div>';
+    return '<div class="move-list" aria-label="Lista de lances">' + rows.join("") + '</div>';
+  }
+
+  function buildDemoLessonFromEvent(ev) {
+    return { played: ev.san || ev.played_uci, best: ev.best_san || ev.best_uci, why: "Este lance custou vantagem. Compare com a sugestão do engine.", rule: "", checklist: [], pv: ev.pv_san || "" };
+  }
+
+  function currentReviewMove(payload) {
+    var moves = (payload && payload.moves) || [];
+    var idx = reviewPlyIndex();
+    return idx >= 0 ? moves[idx] : null;
+  }
+
+  function renderReviewLesson(payload) {
+    var mv = currentReviewMove(payload);
+    if (!mv) return '<div class="empty-block small"><span class="empty-icon">' + icon("book") + '</span><h3>Selecione um lance</h3><p>Clique em um lance da lista ou no gráfico para ver a posição e a explicação.</p></div>';
+    var ev = findEventForPly(payload, mv.ply);
+    var lesson = ev ? (ev.lesson || buildDemoLessonFromEvent(ev)) : null;
+    var meta = [];
+    meta.push("Lance " + (mv.move_number || "?") + (mv.mover === "white" ? "." : "..."));
+    if (mv.phase) meta.push(mv.phase);
+    if (mv.clock != null && mv.clock !== "") meta.push(Number(mv.clock).toFixed(1) + "s");
+    var evalText = "";
+    if (mv.cp_played != null) evalText = signed(Number(mv.cp_played) / 100, 2);
+    else if (mv.mate_best != null) evalText = "M" + String(mv.mate_best);
+
+    var header = '' +
+      '<div class="lesson-move-head">' +
+        '<div><div class="eyebrow">Lance selecionado</div>' +
+        '<h3 class="lesson-move-title">' + esc((mv.is_player ? "Você" : "Adversário") + " jogou " + (mv.san || mv.uci || "?")) + '</h3>' +
+        '<p class="muted">' + esc(meta.join(" · ")) + (evalText ? " · eval " + esc(evalText) : "") + '</p></div>' +
+        (ev ? '<span class="sev-badge sev-' + esc(ev.severity) + '">' + esc(severityLabel(ev.severity)) + '</span>' : '<span class="pill pill-green">Ok</span>') +
+      '</div>';
+
+    if (!ev) {
+      var bestLine = mv.best_san ? ('<div class="lesson-line"><span class="lesson-line-label">Melhor do engine</span><strong>' + esc(mv.best_san) + '</strong></div>') : "";
+      var pv = mv.pv_san ? ('<div class="lesson-block"><div class="lesson-block-title">Linha sugerida</div><p class="muted mono">' + esc(mv.pv_san) + '</p></div>') : "";
+      return header + '<div class="lesson-block"><p class="muted">' + (mv.is_player ? "Este lance não foi marcado como erro importante." : "Lance do adversário. Use as setas ou clique para navegar pelos seus lances.") + '</p></div>' + bestLine + pv;
+    }
+
+    var lessonObj = lesson || {};
+    var checklist = lessonObj.checklist || [];
+    var checklistHtml = checklist.length ? ('<div class="lesson-block"><div class="lesson-block-title">Checklist</div><ul class="lesson-checklist">' + checklist.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join("") + '</ul></div>') : "";
+    var pvLine = (lessonObj.pv || mv.pv_san) ? ('<div class="lesson-block"><div class="lesson-block-title">Linha</div><p class="muted mono">' + esc(lessonObj.pv || mv.pv_san) + '</p></div>') : "";
+    return header +
+      '<div class="lesson-compare">' +
+        '<div class="lesson-move is-bad"><span class="lesson-move-label">Você jogou</span><strong>' + esc(lessonObj.played || mv.san || mv.uci || "?") + '</strong></div>' +
+        '<div class="lesson-move is-good"><span class="lesson-move-label">Melhor era</span><strong>' + esc(lessonObj.best || mv.best_san || "?") + '</strong></div>' +
+      '</div>' +
+      '<div class="lesson-block"><div class="lesson-block-title">Por que</div><p>' + esc(lessonObj.why || "Este lance custou vantagem.") + '</p></div>' +
+      (lessonObj.rule ? '<div class="lesson-block"><div class="lesson-block-title">Regra</div><p>' + esc(lessonObj.rule) + '</p></div>' : "") +
+      checklistHtml + pvLine;
+  }
+
+  function renderReviewBoard(payload) {
+    var mv = currentReviewMove(payload);
+    var game = (payload && payload.game) || {};
+    var orientation = game.player_color === "black" ? "black" : "white";
+    var fen = (mv && (mv.fen_after || mv.fen_before)) || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    var uci = (mv && mv.uci) || "";
+    var from = uci ? String(uci).slice(0, 2) : "";
+    var to = uci ? String(uci).slice(2, 4) : "";
+    var ev = mv ? findEventForPly(payload, mv.ply) : null;
+    var playedUci = (ev && (ev.played_uci || ev.uci)) || (ev ? uci : "");
+    var bestUci = (ev && ev.best_uci) || (mv && mv.best_uci && ev ? mv.best_uci : "");
+    // Para lances sem erro, não mostrar setas; para erro mostrar jogado (vermelho) e melhor (verde)
+    if (!ev) { playedUci = ""; bestUci = ""; }
+    return '<div class="review-board-wrap"><div class="review-board" data-review-board="1" data-fen="' + esc(fen) + '" data-orientation="' + esc(orientation) + '" data-last-from="' + esc(from) + '" data-last-to="' + esc(to) + '" data-played-uci="' + esc(playedUci) + '" data-best-uci="' + esc(bestUci) + '"></div></div>';
+  }
+
+  function renderReviewMain(payload) {
+    if (state.reviewLoading) {
+      return '<div class="review-main-loading card"><div class="skeleton sk-block"></div><p class="muted">Carregando partida...</p></div>';
+    }
+    if (state.reviewError) {
+      return '<div class="card review-main-loading"><span class="empty-icon">' + icon("alert") + '</span><h3>Não consegui abrir a partida</h3><p class="muted">' + esc(state.reviewError) + '</p><button type="button" class="btn btn-secondary btn-sm" data-action="review-reload">Tentar de novo</button></div>';
+    }
+    if (!payload) {
+      return '<div class="card review-main-loading"><span class="empty-icon">' + icon("book") + '</span><h3>Escolha uma partida</h3><p class="muted">Selecione uma partida na lista para ver o tabuleiro, os lances e os erros.</p></div>';
+    }
+
+    var game = payload.game || {};
+    var stats = payload.stats || {};
+    var moves = payload.moves || [];
+    var mv = currentReviewMove(payload);
+    var status = payload.status || game.status || "done";
+
+    if (status !== "done") {
+      var msg = status === "running" ? "Esta partida ainda está sendo analisada. Volte em instantes." :
+        status === "error" ? ("A análise falhou. " + (game.error || "Tente reanalisar nas Configurações.")) :
+        "Esta partida está na fila de análise.";
+      return '<div class="card review-main-loading"><span class="empty-icon">' + icon(status === "error" ? "alert" : "clock") + '</span><h3>' + esc(status === "error" ? "Erro na análise" : "Análise pendente") + '</h3><p class="muted">' + esc(msg) + '</p>' +
+        '<div class="card-actions"><button type="button" class="btn btn-secondary btn-sm" data-action="review-reload">Atualizar</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="sync">Sincronizar</button></div></div>';
+    }
+
+    var nav = '' +
+      '<div class="review-nav">' +
+        '<div class="review-nav-left">' +
+          '<button type="button" class="btn btn-secondary btn-icon" data-action="review-first" title="Primeiro lance">|&lt;</button>' +
+          '<button type="button" class="btn btn-secondary btn-icon" data-action="review-prev" title="Lance anterior">&lt;</button>' +
+          '<button type="button" class="btn btn-secondary btn-icon" data-action="review-next" title="Próximo lance">&gt;</button>' +
+          '<button type="button" class="btn btn-secondary btn-icon" data-action="review-last" title="Último lance">&gt;|</button>' +
+        '</div>' +
+        '<div class="review-nav-mid"><span class="muted">' + (mv ? ("Lance " + esc(mv.move_number || "?") + (mv.mover === "white" ? "." : "...") + " · " + esc(mv.san || mv.uci || "")) : "—") + '</span></div>' +
+        '<div class="review-nav-right">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="review-prev-error">Erro anterior</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="review-next-error">Próximo erro</button>' +
+        '</div>' +
+      '</div>';
+
+    var meta = '' +
+      '<div class="review-meta">' +
+        '<span class="pill ' + resultClass(game.result) + '">' + esc(resultLabel(game.result)) + '</span>' +
+        '<span class="muted">' + esc(colorLabel(game.player_color)) + '</span>' +
+        '<span class="muted">' + esc(game.opening || "Abertura desconhecida") + '</span>' +
+        '<span class="muted">' + esc(fmtDate(game.date)) + '</span>' +
+        (game.url ? '<a class="link-muted" href="' + esc(game.url) + '" target="_blank" rel="noopener">Chess.com</a>' : '') +
+      '</div>';
+
+    var summary = '' +
+      '<div class="review-summary">' +
+        statCard("TMM", stats.tmm != null ? Number(stats.tmm).toFixed(0) : "—", "desta partida", "spark", true) +
+        statCard("Graves", String(stats.blunders || 0), "erros decisivos", "alert") +
+        statCard("Erros", String(stats.mistakes || 0), "lances fracos", "bolt") +
+        statCard("Imprecisões", String(stats.inaccuracies || 0), "pequenas perdas", "target") +
+      '</div>';
+
+    var filterBar = '' +
+      '<div class="moves-filter">' +
+        '<div class="moves-filter-left"><h3>Lances</h3><span class="muted">' + esc(moves.length) + ' lances</span></div>' +
+        '<div class="segmented">' +
+          '<button type="button" class="seg-btn' + (state.reviewFilter !== "errors" ? " is-active" : "") + '" data-action="review-filter" data-filter="all">Todos</button>' +
+          '<button type="button" class="seg-btn' + (state.reviewFilter === "errors" ? " is-active" : "") + '" data-action="review-filter" data-filter="errors">Só erros</button>' +
+        '</div>' +
+      '</div>';
+
+    return '' +
+      '<div class="review-main">' +
+        '<div class="review-board-col card">' +
+          '<div class="review-board-head">' +
+            '<div><div class="eyebrow">Partida</div><h3 class="review-title">' + esc(game.opponent || "Adversário") + '</h3>' +
+            '<p class="muted">' + esc(colorLabel(game.player_color)) + ' · ' + esc(resultLabel(game.result)) + (game.opponent_rating ? ' · oponente ' + esc(game.opponent_rating) : '') + '</p></div>' +
+            reviewStatusBadge(game) +
+          '</div>' +
+          meta +
+          renderReviewBoard(payload) +
+          nav +
+        '</div>' +
+        '<div class="review-side">' +
+          summary +
+          '<section class="card eval-card"><div class="section-head"><div><h3>Avaliação</h3><p>Clique no gráfico para ir ao lance.</p></div>' + icon("spark") + '</div>' + renderEvalGraph(payload) + '</section>' +
+          '<section class="card moves-card">' + filterBar + renderMoveList(payload) + '</section>' +
+          '<section class="card lesson-card"><div class="section-head"><div><h3>Explicação</h3><p>O que aconteceu neste lance.</p></div>' + icon("target") + '</div>' + renderReviewLesson(payload) + '</section>' +
+        '</div>' +
+      '</div>';
+  }
+
   function viewRevisao() {
+    var counts = state.counts || {};
+    var done = Number(counts.done || (state.reviewGames || []).length || 0);
+    var payload = state.reviewPayload;
     return '' +
       pageHead("Partida a partida", "Revisão", "Abra uma partida, veja o tabuleiro e pule direto para os erros.", "") +
       demoBanner() +
-      '<section class="card section-card">' +
-        '<div class="section-head"><div><h3>Partidas analisadas</h3><p>Filtre por cor, resultado ou abertura.</p></div>' + icon("book") + '</div>' +
-        '<div class="empty-block">' +
-          '<span class="empty-icon">' + icon("book") + '</span>' +
-          '<h3>Nenhuma partida analisada</h3>' +
-          '<p>Depois da sincronização, cada partida abre com o tabuleiro, a lista de lances, o gráfico de avaliação e atalhos para os erros.</p>' +
-          '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar partidas</button>' +
-        '</div>' +
-      '</section>';
+      '<div class="review-layout">' +
+        '<aside class="card review-games-panel">' +
+          '<div class="section-head"><div><h3>Partidas</h3><p>' + esc(done) + ' analisada(s)</p></div>' + icon("book") + '</div>' +
+          renderReviewGameList() +
+        '</aside>' +
+        renderReviewMain(payload) +
+      '</div>';
   }
 
   function viewTreino() {
@@ -1503,6 +2154,10 @@
     for (var i = 0; i < hosts.length; i++) {
       mountBoard(hosts[i]);
     }
+    var reviewHosts = appEl.querySelectorAll("[data-review-board]");
+    for (var j = 0; j < reviewHosts.length; j++) {
+      mountReviewBoard(reviewHosts[j]);
+    }
   }
 
   function mountBoard(host) {
@@ -1535,6 +2190,38 @@
     board.el.classList.add("is-mini");
   }
 
+  function mountReviewBoard(host) {
+    var fen = host.getAttribute("data-fen") || FALLBACK_FOCUS_FEN;
+    var orientation = host.getAttribute("data-orientation") === "black" ? "black" : "white";
+    var board;
+    try {
+      board = window.TMM_BOARD.create(host, {
+        fen: fen,
+        orientation: orientation,
+        interactive: false,
+        label: "Posição da partida"
+      });
+    } catch (error) {
+      board = window.TMM_BOARD.create(host, {
+        fen: FALLBACK_FOCUS_FEN,
+        orientation: orientation,
+        interactive: false,
+        label: "Posição da partida"
+      });
+    }
+    var from = host.getAttribute("data-last-from") || "";
+    var to = host.getAttribute("data-last-to") || "";
+    if (/^[a-h][1-8]$/.test(from) && /^[a-h][1-8]$/.test(to)) {
+      board.setLastMove({ from: from, to: to });
+    }
+    var arrows = [];
+    var played = arrowFromUci(host.getAttribute("data-played-uci"), "red");
+    var best = arrowFromUci(host.getAttribute("data-best-uci"), "green");
+    if (played) arrows.push(played);
+    if (best) arrows.push(best);
+    if (arrows.length) board.setArrows(arrows);
+  }
+
   function render() {
     if (!state.booted) {
       appEl.innerHTML = renderBoot();
@@ -1553,6 +2240,7 @@
     appEl.innerHTML = renderShell(page, VIEWS[page]());
     mountWidgets();
     maybeLoadMelhorias(page);
+    maybeLoadReview(page);
   }
 
   /* ------------------------------------------------------------------------
@@ -1606,6 +2294,195 @@
       state.dashboardLoading = false;
     }
     render();
+  }
+
+  function reviewGameById(id) {
+    var needle = Number(id);
+    for (var i = 0; i < (state.reviewGames || []).length; i++) {
+      if (Number(state.reviewGames[i].id) === needle) return state.reviewGames[i];
+    }
+    return null;
+  }
+
+  async function loadReviewGames(force) {
+    if (state.reviewGamesLoading) return;
+    if (!force && state.reviewGames && state.reviewGames.length) return;
+    state.reviewGamesLoading = true;
+    state.reviewGamesError = "";
+    if (state.demo) {
+      state.reviewGames = demoReviewGames();
+      state.reviewGamesLoading = false;
+      return;
+    }
+    try {
+      var data = await TMM_API.get("/api/games?limit=60");
+      state.reviewGames = (data && data.games) || [];
+    } catch (error) {
+      state.reviewGamesError = error.message || "Não consegui carregar as partidas.";
+    } finally {
+      state.reviewGamesLoading = false;
+    }
+  }
+
+  function pickInitialReviewPly(payload) {
+    if (!payload) return null;
+    var events = payload.events || [];
+    if (events.length) {
+      // primeiro erro grave, senão primeiro erro
+      for (var i = 0; i < events.length; i++) {
+        if (events[i].severity === "blunder") return Number(events[i].ply);
+      }
+      return Number(events[0].ply);
+    }
+    var moves = payload.moves || [];
+    if (!moves.length) return null;
+    // último lance do jogador
+    for (var j = moves.length - 1; j >= 0; j--) {
+      if (moves[j].is_player) return Number(moves[j].ply);
+    }
+    return Number(moves[moves.length - 1].ply);
+  }
+
+  async function loadReview(gameId, force) {
+    var id = Number(gameId || 0);
+    if (!id) {
+      state.reviewSelectedId = null;
+      state.reviewPayload = null;
+      state.reviewError = "";
+      state.reviewPly = null;
+      return;
+    }
+    if (!force && state.reviewSelectedId === id && state.reviewPayload && !state.reviewError) {
+      return;
+    }
+    state.reviewSelectedId = id;
+    state.reviewLoading = true;
+    state.reviewError = "";
+    state.reviewPayload = null;
+    state.reviewPly = null;
+    render();
+    if (state.demo) {
+      state.reviewPayload = demoReviewPayload(id);
+      state.reviewPly = pickInitialReviewPly(state.reviewPayload);
+      state.reviewLoading = false;
+      render();
+      return;
+    }
+    try {
+      state.reviewPayload = await TMM_API.get("/api/games/" + encodeURIComponent(id));
+      state.reviewPly = pickInitialReviewPly(state.reviewPayload);
+    } catch (error) {
+      state.reviewError = error.message || "Não consegui carregar esta partida.";
+    } finally {
+      state.reviewLoading = false;
+    }
+    render();
+  }
+
+  function ensureReviewRoute() {
+    var page = currentRoute();
+    if (page !== "revisao" || !state.profile) return;
+    var wanted = routeGameId();
+    if (wanted) {
+      if (state.reviewSelectedId !== wanted || (!state.reviewPayload && !state.reviewLoading)) {
+        loadReview(wanted);
+      }
+      return;
+    }
+    // sem game na URL: escolhe o primeiro da lista quando disponível
+    if (state.reviewSelectedId && (state.reviewPayload || state.reviewLoading)) return;
+    if (state.reviewGames && state.reviewGames.length) {
+      var first = state.reviewGames[0].id;
+      history.replaceState(null, "", "#/revisao?game=" + encodeURIComponent(first));
+      loadReview(first);
+    }
+  }
+
+  async function openReviewPage() {
+    await loadReviewGames(false);
+    var wanted = routeGameId();
+    if (!wanted && state.reviewGames && state.reviewGames.length) {
+      wanted = state.reviewGames[0].id;
+      history.replaceState(null, "", "#/revisao?game=" + encodeURIComponent(wanted));
+    }
+    if (wanted) {
+      await loadReview(wanted, false);
+    } else {
+      state.reviewSelectedId = null;
+      state.reviewPayload = null;
+      state.reviewPly = null;
+      render();
+    }
+  }
+
+  function reviewMoves() {
+    var payload = state.reviewPayload;
+    return (payload && payload.moves) || [];
+  }
+
+  function reviewPlyIndex() {
+    var moves = reviewMoves();
+    var ply = Number(state.reviewPly || 0);
+    for (var i = 0; i < moves.length; i++) {
+      if (Number(moves[i].ply) === ply) return i;
+    }
+    return moves.length ? moves.length - 1 : -1;
+  }
+
+  function setReviewPly(ply) {
+    state.reviewPly = Number(ply);
+    render();
+    scrollReviewMoveIntoView(state.reviewPly);
+  }
+
+  function reviewStep(kind) {
+    var moves = reviewMoves();
+    if (!moves.length) return;
+    var idx = reviewPlyIndex();
+    if (kind === "first") idx = 0;
+    else if (kind === "last") idx = moves.length - 1;
+    else if (kind === "prev") idx = Math.max(0, idx - 1);
+    else if (kind === "next") idx = Math.min(moves.length - 1, idx + 1);
+    setReviewPly(moves[idx].ply);
+  }
+
+  function reviewJumpError(direction) {
+    var payload = state.reviewPayload;
+    if (!payload) return;
+    var events = (payload.events || []).slice().sort(function (a, b) { return Number(a.ply) - Number(b.ply); });
+    if (!events.length) {
+      toast("Nenhum erro marcado nesta partida.");
+      return;
+    }
+    var cur = Number(state.reviewPly || 0);
+    var target = null;
+    if (direction > 0) {
+      for (var i = 0; i < events.length; i++) {
+        if (Number(events[i].ply) > cur) { target = events[i]; break; }
+      }
+      if (!target) target = events[0];
+    } else {
+      for (var j = events.length - 1; j >= 0; j--) {
+        if (Number(events[j].ply) < cur) { target = events[j]; break; }
+      }
+      if (!target) target = events[events.length - 1];
+    }
+    setReviewPly(target.ply);
+  }
+
+  function scrollReviewMoveIntoView(ply) {
+    window.setTimeout(function () {
+      var el = appEl.querySelector('[data-move-ply="' + String(ply) + '"]');
+      if (el && el.scrollIntoView) {
+        var parent = el.closest(".move-list");
+        if (parent) {
+          var top = el.offsetTop - parent.offsetTop - (parent.clientHeight / 2) + (el.clientHeight / 2);
+          parent.scrollTop = Math.max(0, top);
+        } else {
+          el.scrollIntoView({ block: "nearest" });
+        }
+      }
+    }, 30);
   }
 
   async function loadPatterns() {
@@ -1694,6 +2571,14 @@
     state.activeExample = 0;
   }
 
+  function invalidateReview() {
+    state.reviewGames = [];
+    state.reviewGamesError = "";
+    state.reviewPayload = null;
+    state.reviewError = "";
+    state.reviewPly = null;
+  }
+
   function maybeLoadMelhorias(page) {
     if (page !== "melhorias" || !state.profile) return;
     if (state.patterns === null && !state.patternsLoading && !state.patternsError) {
@@ -1702,6 +2587,15 @@
     if (state.openings === null && !state.openingsLoading && !state.openingsError) {
       window.setTimeout(loadOpenings, 0);
     }
+  }
+
+  function maybeLoadReview(page) {
+    if (page !== "revisao" || !state.profile) return;
+    if (!state.reviewGames.length && !state.reviewGamesLoading && !state.reviewGamesError) {
+      window.setTimeout(openReviewPage, 0);
+      return;
+    }
+    ensureReviewRoute();
   }
 
   function spotlightPatternKey() {
@@ -1833,6 +2727,7 @@
         } else if (state.dashboardStale) {
           state.dashboardStale = false;
           invalidateMelhorias();
+          invalidateReview();
           await fetchDashboard();
           render();
         }
@@ -1851,6 +2746,7 @@
       state.profile = null;
       state.dashboard = null;
       invalidateMelhorias();
+      invalidateReview();
       state.booted = true;
       render();
       toast("Conta de demonstração desconectada.");
@@ -1863,6 +2759,7 @@
       state.dashboardError = "";
       state.dashboardStale = false;
       invalidateMelhorias();
+      invalidateReview();
       render();
       toast("Conta desconectada.");
     } catch (error) {
@@ -1985,7 +2882,65 @@
       event.preventDefault();
       var gameId = el.getAttribute("data-game-id") || "";
       location.hash = "#/revisao?game=" + encodeURIComponent(gameId);
-      toast("A revisão completa da partida chega no Sprint 5.");
+      return;
+    }
+    if (action === "review-select") {
+      event.preventDefault();
+      var rg = el.getAttribute("data-game-id") || "";
+      if (!rg) return;
+      location.hash = "#/revisao?game=" + encodeURIComponent(rg);
+      return;
+    }
+    if (action === "review-ply") {
+      event.preventDefault();
+      var ply = Number(el.getAttribute("data-ply") || 0);
+      if (ply > 0) {
+        state.reviewPly = ply;
+        render();
+        scrollReviewMoveIntoView(ply);
+      }
+      return;
+    }
+    if (action === "review-first") {
+      event.preventDefault();
+      reviewStep("first");
+      return;
+    }
+    if (action === "review-prev") {
+      event.preventDefault();
+      reviewStep("prev");
+      return;
+    }
+    if (action === "review-next") {
+      event.preventDefault();
+      reviewStep("next");
+      return;
+    }
+    if (action === "review-last") {
+      event.preventDefault();
+      reviewStep("last");
+      return;
+    }
+    if (action === "review-prev-error") {
+      event.preventDefault();
+      reviewJumpError(-1);
+      return;
+    }
+    if (action === "review-next-error") {
+      event.preventDefault();
+      reviewJumpError(1);
+      return;
+    }
+    if (action === "review-filter") {
+      event.preventDefault();
+      state.reviewFilter = el.getAttribute("data-filter") || "all";
+      render();
+      return;
+    }
+    if (action === "review-reload") {
+      event.preventDefault();
+      if (state.reviewSelectedId) loadReview(state.reviewSelectedId, true);
+      else openReviewPage();
       return;
     }
     if (action === "disconnect") {

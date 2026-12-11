@@ -112,11 +112,33 @@ O login é só o username público; existe fallback de importar PGN.
   sem erro de console.
 - Versão do app atualizada para `0.4.0`.
 
+### Sprint 5 concluída — Revisão
+- `app/web/js/app.js` ganhou estado/roteamento de revisão (`game` na hash),
+  carregamento de `/api/games` e `/api/games/{id}`, e cache por seleção.
+- Revisão mostra lista de partidas (resultado, abertura, data, cor, status,
+  erros/TMM) e abre o jogo certo a partir de `#/revisao?game=<id>`.
+- Painel principal: tabuleiro da posição selecionada (FEN do lance), destaque
+  do último lance, setas vermelho/verde no erro (jogado × melhor), navegação
+  primeiro/anterior/próximo/último e salto “Erro anterior/Próximo erro”.
+- Gráfico de avaliação em SVG por lance (clicável para pular ao lance) com
+  marcadores de erro grave/erro/imprecisão e indicador do lance atual.
+- Lista de lances clicável (todos / só erros), com marcação de severidade.
+- Painel de explicação: lance selecionado, avaliação, jogado/melhor, por quê,
+  regra, checklist e linha do engine; lances sem erro mostram contexto.
+- Estados cobertos: carregando, erro, sem partidas, análise pendente/erro,
+  selecionar lance/partida. Modo demo inclui partidas e replay de exemplo.
+- `app/web/styles.css` ganhou layout responsivo da Revisão (lista + tabuleiro
+  + gráfico + lances + lição), pills/badges e skeleton.
+- `node --check` passou em `app/web/js/app.js`, `board.js` e `api.js`.
+  Smoke DOM (demo, `#/revisao?game=118`) confirmou render da lista, tabuleiro,
+  gráfico, lances e explicação. Não foi possível validar no browser real/Windows
+  neste ambiente (sem binário de navegador Playwright instalado).
+
 ### O que FALTA (próximos sprints)
 1. ~~**Sprint 3 — Início** com dados reais do `/api/*`~~ (concluído).
 2. ~~**Sprint 4 — Melhorias + Aberturas**~~ (concluído).
-3. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
-   e salto para erros; usar o `?game=<id>` já gerado pelo Início.
+3. ~~**Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
+   e salto para erros~~ (concluído).
 4. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
 5. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
    exportar relatório, limpar análise.
