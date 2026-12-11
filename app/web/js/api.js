@@ -71,6 +71,19 @@
     };
   }
 
+  function sevWeight(sev){ return sev==='blunder'?3:(sev==='mistake'?2:1); }
+  function computePatterns(events, gamesById) {
+    var by = {};
+    (events||[]).forEach(function(ev){
+      var motif = (ev.motifs && ev.motifs[0]) || 'erro tático';
+      if(!by[motif]) by[motif] = { key: motif, motif: motif, title: (ev.lesson && ev.lesson.title) || motif, count:0, cost:0, severity:ev.severity, sample:ev };
+      by[motif].count++;
+      by[motif].cost += (ev.wp_loss||0) * sevWeight(ev.severity);
+      if (sevWeight(ev.severity) > sevWeight(by[motif].severity)) { by[motif].severity = ev.severity; by[motif].sample = ev; }
+    });
+    return Object.keys(by).map(function(k){ return by[k]; }).sort(function(a,b){ return b.cost-a.cost; });
+  }
+
   async function buildDashboard() {
     var DB = TMM_WEB_DB;
     var profile = await DB.getProfile();
@@ -78,6 +91,10 @@
     var sync = await DB.getSync();
     var counts = await DB.counts();
     var games = await DB.listGames();
+    var events = await (DB.getAllEvents ? DB.getAllEvents() : Promise.resolve([]));
+    var gamesById = {};
+    games.forEach(function(g){ gamesById[g.id]=g; });
+    var patterns = computePatterns(events, gamesById);
     var recent = games.slice(0, 8).map(function (g) {
       return {
         id: g.id,
@@ -94,14 +111,33 @@
         inaccuracies: g.inaccuracies || 0
       };
     });
+    var spotlight = null;
+    if (patterns.length && patterns[0].sample) {
+      var s = patterns[0].sample;
+      var sg = gamesById[s.game_id] || {};
+      spotlight = {
+        motif: patterns[0].motif,
+        title: patterns[0].title,
+        game_id: s.game_id,
+        ply: s.ply,
+        fen: s.fen,
+        played_san: s.played_san,
+        best_san: s.best_san,
+        opponent: sg.opponent || "?",
+        played_at: sg.played_at || null,
+        lesson: s.lesson || null,
+        severity: s.severity,
+        wp_loss: s.wp_loss
+      };
+    }
     return {
       profile: profile,
       sync: sync,
       engine: { available: true, label: "Stockfish (navegador)", path: "wasm", depth: settings.depth || 12, time_classes: settings.time_classes || ["bullet"] },
       counts: counts,
-      patterns: [],
+      patterns: patterns.slice(0, 8),
       recent_games: recent,
-      spotlight: null
+      spotlight: spotlight
     };
   }
 
@@ -151,10 +187,50 @@
     }
     var mDrill = path.match(/^\/api\/drills\/(\d+)\/answer$/);
     if (method === "POST" && mDrill) {
-      throw new Error("Treino web ainda não está pronto (Sprint W2/W3).");
+      var drillId = Number(mDrill[1]);
+      var uci = String((body && body.uci) || "").trim().toLowerCase();
+      var drills = await DB.getAllDrills();
+      var drill = null;
+      for (var i=0;i<drills.length;i++) if (Number(drills[i].id) === drillId) { drill = drills[i]; break; }
+      if (!drill) throw new Error("Exercício não encontrado.");
+      var ok = uci && drill.best_uci && uci.slice(0,4) === String(drill.best_uci).toLowerCase().slice(0,4);
+      // update spaced repetition simply
+      var next = Object.assign({}, drill);
+      if (ok) { next.repetitions = (next.repetitions||0)+1; next.interval_days = Math.min(30, (next.interval_days||1) * 2); next.status = next.repetitions >= 4 ? "done" : "pending"; }
+      else { next.repetitions = 0; next.interval_days = 1; next.status = "pending"; }
+      next.due_at = new Date(Date.now() + next.interval_days*86400000).toISOString();
+      await DB.saveDrill(next);
+      return { ok: ok, correct: ok, expected_uci: drill.best_uci, expected_san: drill.best_san, played_uci: uci, drill: next };
     }
-    if (method === "GET" && path.indexOf("/api/patterns") === 0) return { patterns: [] };
-    if (method === "GET" && path.indexOf("/api/openings") === 0) return { openings: [] };
+    if (method === "GET" && path.indexOf("/api/patterns") === 0) {
+      var games = await DB.listGames();
+      var events = await (DB.getAllEvents ? DB.getAllEvents() : []);
+      var gamesById = {}; games.forEach(function(g){ gamesById[g.id]=g; });
+      var patterns = computePatterns(events, gamesById).map(function(p){
+        var ev = p.sample || {};
+        var g = gamesById[ev.game_id] || {};
+        return {
+          key: p.key, motif: p.motif, title: p.title, count: p.count, cost: p.cost, severity: p.severity,
+          lesson: (ev.lesson || p.lesson || null),
+          examples: [{ game_id: ev.game_id, ply: ev.ply, fen: ev.fen, played_san: ev.played_san, best_san: ev.best_san, opponent: g.opponent, played_at: g.played_at, severity: ev.severity, wp_loss: ev.wp_loss, lesson: ev.lesson }]
+        };
+      });
+      return { games: games.length, patterns: patterns };
+    }
+    if (method === "GET" && path.indexOf("/api/openings") === 0) {
+      var gamesO = await DB.listGames();
+      var by = {};
+      gamesO.forEach(function(g){
+        var name = g.opening_name || 'Partida';
+        var key = name.toLowerCase();
+        if(!by[key]) by[key] = { name:name, eco:g.opening_eco||null, games:0, wins:0, losses:0, draws:0, blunders:0, mistakes:0, inaccuracies:0, as_white:0, as_black:0 };
+        var o = by[key]; o.games++; if(g.player_result==='win') o.wins++; else if(g.player_result==='loss') o.losses++; else o.draws++;
+        o.blunders += (g.blunders||0); o.mistakes += (g.mistakes||0); o.inaccuracies += (g.inaccuracies||0);
+        if(g.player_color==='white') o.as_white++; else o.as_black++;
+      });
+      var openings = Object.keys(by).map(function(k){ var o=by[k]; o.win_rate = o.games? Math.round((o.wins/o.games)*100):0; o.avg_loss = o.games? Math.round(((o.blunders*3+o.mistakes*2+o.inaccuracies)/o.games)*10)/10:0; return o; }).sort(function(a,b){ return b.games-a.games; });
+      return { games: gamesO.length, openings: openings };
+    }
     if ((method === "POST" && path === "/api/profile") || (method === "POST" && path === "/api/connect")) {
       var username = String((body && body.username) || (window.TMM_WEB && TMM_WEB.username()) || "").trim().replace(/^@+/, "");
       if (!username && !(body && body.offline)) throw new Error("Usuário inválido.");
@@ -186,10 +262,31 @@
       throw new Error("Sync web (Chess.com no navegador) será ligado no Sprint W4. Por enquanto, use Importar PGN em Configurações.");
     }
     if (method === "POST" && path === "/api/import/pgn") {
-      throw new Error("Importação/análise no navegador será ligada no Sprint W2. (MVP web em construção.)");
+      var pgn = String((body && body.pgn) || "");
+      if (!pgn.trim()) throw new Error("Cole ou selecione um arquivo PGN.");
+      var username = String((body && body.username) || (window.TMM_WEB && TMM_WEB.username()) || "").trim();
+      var maxGames = Number((body && body.max_games) || 500);
+      var parsed = (window.TMM_WEB_PGN && TMM_WEB_PGN.parsePgn(pgn, username, maxGames)) || [];
+      if (!parsed.length) throw new Error("Nenhuma partida encontrada nesse PGN para o usuário " + (username || "informado") + ".");
+      var existing = await DB.listGames();
+      var existingIds = {};
+      existing.forEach(function (g) { existingIds[String(g.id)] = true; });
+      var imported = 0; var skipped = 0;
+      for (var i = 0; i < parsed.length; i++) {
+        var g = parsed[i];
+        if (existingIds[String(g.id)]) { skipped++; continue; }
+        await DB.putGame(g);
+        imported++;
+      }
+      // dispara análise no navegador em background
+      if (imported > 0 && window.TMM_WEB_ANALYZER) {
+        runWebAnalysis(false).catch(function(e){ console.error(e); });
+      }
+      return { imported: imported, skipped: skipped, total: parsed.length, analysis_started: imported > 0 };
     }
     if (method === "POST" && path === "/api/analyze/retry") {
-      throw new Error("Análise no navegador (Stockfish WASM) ainda não ligada. Próximo passo: Sprint W2.");
+      runWebAnalysis(body && body.all).catch(function(e){ console.error(e); });
+      return { ok: true, started: true };
     }
     if (method === "GET" && path === "/api/export/report") {
       throw new Error("Exportação web ainda não implementada.");
@@ -197,5 +294,41 @@
     throw new Error("Endpoint web não implementado: " + method + " " + path);
   }
 
-  window.TMM_API = { get: get, post: post, del: del, request: request, webMode: webMode };
+  var _webAnalysisRunning = false;
+  async function runWebAnalysis(all) {
+    if (_webAnalysisRunning) return;
+    if (!window.TMM_WEB_DB || !window.TMM_WEB_ANALYZER) throw new Error("Módulo de análise web não carregou.");
+    _webAnalysisRunning = true;
+    try {
+      var DB = TMM_WEB_DB;
+      var settings = await DB.getSettings();
+      var games = all ? await DB.listGames() : await DB.listPendingGames();
+      if (all) {
+        // reset analysis markers
+        for (var i=0;i<games.length;i++) { games[i].status = "pending"; }
+      }
+      for (var i = 0; i < games.length; i++) {
+        var g = games[i];
+        if (!all && g.status === "done") continue;
+        try {
+          var fresh = await DB.getGame(g.id);
+          if (!fresh) continue;
+          fresh.status = "running";
+          await DB.putGame(fresh);
+          var result = await TMM_WEB_ANALYZER.analyzeGame(fresh, settings, function(){});
+          await DB.saveAnalysis(fresh.id, result);
+        } catch (e) {
+          console.error("analyze game failed", g.id, e);
+          try {
+            var failed = await DB.getGame(g.id);
+            if (failed) { failed.status = "error"; failed.analysis_error = String(e.message||e); await DB.putGame(failed); }
+          } catch(e2){}
+        }
+      }
+    } finally {
+      _webAnalysisRunning = false;
+    }
+  }
+
+  window.TMM_API = { get: get, post: post, del: del, request: request, webMode: webMode, runWebAnalysis: runWebAnalysis };
 })();

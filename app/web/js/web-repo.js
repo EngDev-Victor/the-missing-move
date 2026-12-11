@@ -162,6 +162,65 @@
       });
   }
 
+  function saveAnalysis(gameId, result) {
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var t = db.transaction(["games", "events", "drills"], "readwrite");
+        t.onerror = function () { reject(t.error); };
+        t.oncomplete = function () { resolve(true); };
+        var gReq = t.objectStore("games").get(Number(gameId));
+        gReq.onsuccess = function () {
+          var g = gReq.result;
+          if (!g) return;
+          g.status = result.status || "done";
+          g.moves = result.moves || [];
+          g.lessons = result.lessons || [];
+          g.blunders = result.blunders || 0;
+          g.mistakes = result.mistakes || 0;
+          g.inaccuracies = result.inaccuracies || 0;
+          g.analyzed_at = new Date().toISOString();
+          t.objectStore("games").put(g);
+          // replace events/drills for game (simple: just add; clear old by scan)
+          (result.events || []).forEach(function (ev, idx) {
+            var drill = {
+              id: ev.id || (gameId * 1000 + idx + 1),
+              game_id: Number(gameId),
+              ply: ev.ply,
+              severity: ev.severity,
+              status: "pending",
+              due_at: new Date().toISOString(),
+              interval_days: 1,
+              ease: 2.3,
+              repetitions: 0,
+              fen: ev.fen,
+              best_uci: ev.best_uci,
+              best_san: ev.best_san,
+              played_san: ev.played_san,
+              motifs: ev.motifs || [],
+              lesson: ev.lesson || null
+            };
+            try { t.objectStore("events").put(ev); } catch(e) {}
+            try { t.objectStore("drills").put(drill); } catch(e) {}
+          });
+        };
+      });
+    });
+  }
+
+  function listPendingGames() {
+    return listGames().then(function (games) { return games.filter(function(g){ return g.status === "pending" || g.status === "error"; }); });
+  }
+
+  function getAllEvents() {
+    return tx(["events"], "readonly", function (t) { return reqToPromise(t.objectStore("events").getAll()); }).then(function(x){ return x||[]; });
+  }
+  function getAllDrills() {
+    return tx(["drills"], "readonly", function (t) { return reqToPromise(t.objectStore("drills").getAll()); }).then(function(x){ return x||[]; });
+  }
+  function saveDrill(drill) {
+    return tx(["drills"], "readwrite", function (t) { t.objectStore("drills").put(drill); return drill; });
+  }
+
   window.TMM_WEB_DB = {
     openDB: openDB,
     getKV: getKV, setKV: setKV, delKV: delKV,
@@ -171,6 +230,8 @@
     clearAll: clearAll, clearAnalysis: clearAnalysis,
     counts: counts, getSync: getSync, setSync: setSync,
     getDrills: getDrills,
+    saveAnalysis: saveAnalysis, listPendingGames: listPendingGames,
+    getAllEvents: getAllEvents, getAllDrills: getAllDrills, saveDrill: saveDrill,
     defaultSettings: defaultSettings
   };
 })();

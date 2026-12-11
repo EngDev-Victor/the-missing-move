@@ -269,16 +269,19 @@ data/
 - Dados: IndexedDB no navegador (por dispositivo), com export/import depois.
 - Hospedagem alvo: estática (Cloudflare Pages/Netlify/GitHub Pages).
 
-### Feito (W0/W1 início)
+### Feito (W0-W5 MVP inicial)
 - `app/web/js/web.js`: sessão web (senha universal + username Chess.com), flag de modo web.
-- `app/web/js/web-repo.js`: IndexedDB (profile/settings/games/drills/counts básicos).
+- `app/web/js/web-repo.js`: IndexedDB (profile/settings/games/events/drills).
+- `app/web/js/web-pgn.js`: parser PGN no navegador.
+- `app/web/js/web-analyzer.js`: análise no navegador com Stockfish.js (CDN) + classificação básica (garfo rei+torre, peça pendurada, perda de centipawns).
 - `app/web/js/api.js`: adaptador modo web (fallback quando não há backend local).
-- `app/web/js/app.js`: tela de login web (senha + usuário), fallback automático para modo web quando `/api/state` falha.
+- `app/web/js/app.js`: login web (senha + usuário), fallback automático para modo web, importação PGN com análise automática.
+- GitHub Pages workflow (`.github/workflows/pages.yml`) publicando `app/web`.
 - Senha padrão no código (trocar antes de publicar): `rakerls2026` em `app/web/js/web.js`.
 
-### Falta (próximos sprints web)
-- W2: Stockfish WASM em Web Worker + fila de análise no navegador.
-- W3: portar classificação/motivos/lições (inclui garfo rei+torre) para JS.
-- W4: importar PGN no navegador e sync Chess.com (com fallback para CORS/proxy mínimo).
-- W5: ligar Início/Revisão/Melhorias/Treino ao pipeline web completo.
-- W6: deploy estático + proteção por senha na hospedagem (ou manter gate do app) + testes mobile.
+### Falta (refino)
+- W4 real: sync Chess.com no navegador (CORS/proxy).
+- Melhorar força/velocidade do engine (Stockfish WASM mais forte) e UX de progresso.
+- Polir detecção de motivos (mais paridade com backend Python).
+- Proteção por senha no nível da hospedagem (além do gate no app).
+- Testes mobile/reais com PGNs grandes.

@@ -1040,15 +1040,35 @@
   }
 
   function demoBanner() {
-    if (!state.demo) return "";
-    return '' +
-      '<div class="demo-banner">' +
-        '<span class="demo-icon">' + icon("spark") + '</span>' +
-        '<div><strong>Modo demonstração</strong><p>As telas estão com dados simulados. O app real usa suas partidas do Chess.com.</p></div>' +
-      '</div>';
+    if (state.demo) {
+      return '' +
+        '<div class="demo-banner">' +
+          '<span class="demo-icon">' + icon("spark") + '</span>' +
+          '<div><strong>Modo demonstração</strong><p>As telas estão com dados simulados. O app real usa suas partidas do Chess.com.</p></div>' +
+        '</div>';
+    }
+    if (IS_WEB()) {
+      return '' +
+        '<div class="demo-banner">' +
+          '<span class="demo-icon">' + icon("spark") + '</span>' +
+          '<div><strong>Modo web (beta)</strong><p>Seus dados ficam neste navegador. Importe um PGN em Configurações para analisar com o Stockfish no seu dispositivo.</p></div>' +
+        '</div>';
+    }
+    return "";
   }
 
   function setupBanner() {
+    if (IS_WEB()) {
+      return '' +
+        '<div class="setup-banner">' +
+          '<span class="setup-icon">♜</span>' +
+          '<div><strong>Primeiro passo: importar suas partidas</strong>' +
+          '<p>Importe um arquivo PGN em Configurações. A análise roda no seu navegador.</p></div>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="nav" data-view="config">' +
+            icon("settings", "ico-sm") + 'Ir para Configurações' +
+          '</button>' +
+        '</div>';
+    }
     return '' +
       '<div class="setup-banner">' +
         '<span class="setup-icon">♜</span>' +
@@ -1101,21 +1121,53 @@
 
   function renderWebLogin() {
     return '' +
-      '<div class="connect-wrap">' +
-        '<div class="connect-card">' +
-          '<div class="brand-mark large">♞</div>' +
-          '<p class="eyebrow">The Missing Move</p>' +
-          '<h1>Entrar</h1>' +
-          '<p class="connect-lead">Acesso web protegido por senha. A análise roda no seu navegador.</p>' +
-          '<form class="connect-form" data-web-login-form>' +
-            '<label class="field-label" for="web-password">Senha</label>' +
-            '<input id="web-password" class="input" type="password" placeholder="Senha de acesso" autocomplete="current-password" required />' +
-            '<label class="field-label" for="web-username">Usuário do Chess.com</label>' +
-            '<input id="web-username" class="input" type="text" placeholder="ex.: Rakerls" autocomplete="username" required />' +
-            '<button type="submit" class="btn btn-primary btn-block">Entrar</button>' +
-          '</form>' +
-          '<p class="connect-note">Para uso pessoal (até 5 pessoas). A senha é definida no app antes de publicar.</p>' +
-        '</div>' +
+      '<div class="connect">' +
+        '<section class="connect-side">' +
+          '<a class="brand brand-lg" href="#/inicio">' +
+            '<span class="brand-mark">♞</span>' +
+            '<span class="brand-word"><span>THE MISSING</span><strong>MOVE</strong></span>' +
+          '</a>' +
+          '<div class="connect-copy">' +
+            '<span class="eyebrow">Acesso protegido</span>' +
+            '<h1>Seu treinador de bullet, <em>no navegador</em>.</h1>' +
+            '<p>Entre com a senha e seu usuário oficial do Chess.com. A análise roda no seu dispositivo, sem custo de servidor.</p>' +
+            '<ul class="feature-list">' +
+              '<li>' + icon("check") + 'Senha universal para o grupo.</li>' +
+              '<li>' + icon("check") + 'Cada pessoa usa seu próprio usuário Chess.com.</li>' +
+              '<li>' + icon("check") + 'Dados salvos neste navegador.</li>' +
+            '</ul>' +
+          '</div>' +
+          '<div class="deco-board">' + decorBoard() + '</div>' +
+          '<p class="connect-note">Feito para bullet 1+0 · roda no seu navegador</p>' +
+        '</section>' +
+        '<section class="connect-main">' +
+          '<div class="connect-card">' +
+            '<div class="connect-logo">♞</div>' +
+            '<span class="eyebrow">Bem-vindo</span>' +
+            '<h2>Entrar</h2>' +
+            '<p>Digite a senha de acesso e seu usuário do Chess.com.</p>' +
+            '<form data-web-login-form novalidate>' +
+              '<label class="field">' +
+                '<span>Senha</span>' +
+                '<div class="input-wrap"><span class="at">🔒</span>' +
+                  '<input id="web-password" name="password" type="password" autocomplete="current-password" placeholder="Senha de acesso" aria-label="Senha">' +
+                '</div>' +
+              '</label>' +
+              '<label class="field" style="margin-top:14px;">' +
+                '<span>Usuário do Chess.com</span>' +
+                '<div class="input-wrap"><span class="at">@</span>' +
+                  '<input id="web-username" name="username" type="text" autocomplete="username" spellcheck="false" placeholder="ex.: Rakerls" aria-label="Usuário do Chess.com">' +
+                '</div>' +
+              '</label>' +
+              '<div class="connect-error" data-connect-error></div>' +
+              '<button type="submit" class="btn btn-primary btn-block btn-lg">' +
+                '<span class="pawn">♟</span> Entrar' +
+              '</button>' +
+            '</form>' +
+            '<p class="fineprint">Acesso para grupo pequeno. Use HTTPS ao publicar.</p>' +
+          '</div>' +
+          '<p class="connect-foot">Os dados ficam salvos neste navegador.</p>' +
+        '</section>' +
       '</div>';
   }
 
@@ -1123,22 +1175,50 @@
     var session = (window.TMM_WEB && TMM_WEB.getSession && TMM_WEB.getSession()) || {};
     var username = esc(session.username || "Rakerls");
     return '' +
-      '<div class="connect-wrap">' +
-        '<div class="connect-card">' +
-          '<div class="brand-mark large">♞</div>' +
-          '<p class="eyebrow">The Missing Move</p>' +
-          '<h1>Conectar conta</h1>' +
-          '<p class="connect-lead">Use seu usuário oficial do Chess.com. No modo web, a análise e os dados ficam neste navegador.</p>' +
-          '<form class="connect-form" data-connect-form>' +
-            '<label class="field-label" for="username">Usuário Chess.com</label>' +
-            '<input id="username" class="input" type="text" placeholder="ex.: Rakerls" autocomplete="username" required value="' + username + '" />' +
-            '<button type="submit" class="btn btn-primary btn-block">Continuar</button>' +
-          '</form>' +
-          '<div class="connect-divider"><span>ou</span></div>' +
-          '<button type="button" class="btn btn-secondary btn-block" data-action="connect-offline">Usar sem sincronizar</button>' +
-          '<p class="connect-note">Modo web (MVP): importação/sync/análise automática ainda em construção. Você já pode entrar e navegar.</p>' +
-          '<div class="card-actions" style="margin-top:14px;justify-content:center;"><button type="button" class="btn btn-secondary btn-sm" data-action="web-logout">Sair</button></div>' +
-        '</div>' +
+      '<div class="connect">' +
+        '<section class="connect-side">' +
+          '<a class="brand brand-lg" href="#/inicio">' +
+            '<span class="brand-mark">♞</span>' +
+            '<span class="brand-word"><span>THE MISSING</span><strong>MOVE</strong></span>' +
+          '</a>' +
+          '<div class="connect-copy">' +
+            '<span class="eyebrow">Seu treinador de bullet</span>' +
+            '<h1>Descubra o lance que está <em>faltando</em>.</h1>' +
+            '<p>Conecte seu usuário do Chess.com. No modo web, seus dados ficam salvos neste navegador.</p>' +
+            '<ul class="feature-list">' +
+              '<li>' + icon("check") + 'Use seu usuário oficial do Chess.com.</li>' +
+              '<li>' + icon("check") + 'Importe PGN e analise no navegador (em construção).</li>' +
+              '<li>' + icon("check") + 'Seus dados ficam neste dispositivo.</li>' +
+            '</ul>' +
+          '</div>' +
+          '<div class="deco-board">' + decorBoard() + '</div>' +
+          '<p class="connect-note">Feito para bullet 1+0 · roda no seu navegador</p>' +
+        '</section>' +
+        '<section class="connect-main">' +
+          '<div class="connect-card">' +
+            '<div class="connect-logo">♞</div>' +
+            '<span class="eyebrow">Conta</span>' +
+            '<h2>Conectar Chess.com</h2>' +
+            '<p>Use seu usuário público. Sem senha do Chess.com.</p>' +
+            '<form data-connect-form novalidate>' +
+              '<label class="field">' +
+                '<span>Usuário do Chess.com</span>' +
+                '<div class="input-wrap"><span class="at">@</span>' +
+                  '<input id="username" name="username" type="text" autocomplete="username" spellcheck="false" placeholder="ex.: Rakerls" aria-label="Usuário do Chess.com" value="' + username + '">' +
+                '</div>' +
+              '</label>' +
+              '<div class="connect-error" data-connect-error></div>' +
+              '<button type="submit" class="btn btn-primary btn-block btn-lg" data-connect-btn>' +
+                '<span class="pawn">♟</span> Continuar' +
+              '</button>' +
+            '</form>' +
+            '<div class="connect-divider"><span>ou</span></div>' +
+            '<button type="button" class="btn btn-secondary btn-block" data-action="connect-offline">Usar sem sincronizar</button>' +
+            '<p class="fineprint">Sync/import web automático em construção. Você pode navegar e testar o app.</p>' +
+            '<button type="button" class="link-btn" data-action="web-logout">Sair</button>' +
+          '</div>' +
+          '<p class="connect-foot">Nada é enviado para servidores nossos. Os dados ficam neste navegador.</p>' +
+        '</section>' +
       '</div>';
   }
 
@@ -3044,23 +3124,23 @@
     var userEl = document.getElementById("web-username");
     var password = passEl ? passEl.value : "";
     var username = userEl ? userEl.value.trim() : "";
-    if (!username) { toast("Digite seu usuário do Chess.com.", "error"); return; }
-    if (!password) { toast("Digite a senha.", "error"); return; }
+    var errEl = document.querySelector("[data-connect-error]");
+    if (errEl) errEl.textContent = "";
+    if (!password) { if (errEl) errEl.textContent = "Digite a senha."; if (passEl) passEl.focus(); return; }
+    if (!username) { if (errEl) errEl.textContent = "Digite seu usuário do Chess.com."; if (userEl) userEl.focus(); return; }
     try {
       await TMM_WEB.login(password, username);
       toast("Acesso liberado.");
-      // pre-set profile so user lands inside
       try {
         await TMM_API.post("/api/profile", { username: username });
         await refresh();
         await fetchDashboard();
-      } catch (e) {
-        // still let them in
-      }
+      } catch (e) { /* entra mesmo assim */ }
       state.booted = true;
       render();
     } catch (error) {
-      toast(error.message || "Não consegui entrar.", "error");
+      if (errEl) errEl.textContent = error.message || "Não consegui entrar.";
+      else toast(error.message || "Não consegui entrar.", "error");
     }
   }
 
@@ -3231,12 +3311,21 @@
       var res = await TMM_API.post("/api/import/pgn", { pgn: text, username: username, max_games: 500 });
       var imported = (res && res.imported) || 0;
       var skipped = (res && res.skipped) || 0;
-      state.configMsg = "PGN importado: " + imported + " nova(s), " + skipped + " já existente(s).";
-      toast("PGN importado: " + imported + " nova(s).");
+      state.configMsg = "PGN importado: " + imported + " nova(s), " + skipped + " já existente(s)." + (res && res.analysis_started ? " Análise rodando no navegador..." : "");
+      toast(imported > 0 ? ("PGN importado: " + imported + " nova(s). Analisando...") : "Nenhuma partida nova para importar.");
       await refresh();
       await fetchDashboard();
       invalidateMelhorias();
       invalidateReview();
+      if (IS_WEB() && imported > 0) {
+        // polling simples enquanto analisa no navegador
+        var polls = 0;
+        var timer = setInterval(async function () {
+          polls++;
+          try { await refresh(); await fetchDashboard(); invalidateMelhorias(); invalidateReview(); render(); } catch(e) {}
+          if (polls >= 30) clearInterval(timer);
+        }, 4000);
+      }
     } catch (error) {
       toast(error.message || "Não consegui importar o PGN.", "error");
     } finally {
