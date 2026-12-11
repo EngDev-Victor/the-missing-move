@@ -2102,3 +2102,48 @@ ul { margin: 0; padding: 0; list-style: none; }
   .drill-prompt h3 { font-size: 20px; }
   .drill-next-row { flex-direction: column; align-items: flex-start; }
 }
+
+/* --------------------------------------------------------------------------
+   Sprint 7 — Configurações
+   -------------------------------------------------------------------------- */
+
+.config-msg {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(129,182,76,.10);
+  border: 1px solid rgba(129,182,76,.25);
+  color: #cfe7a8;
+  font-size: 14px;
+}
+.config-import { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.config-field { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.config-label { display: block; font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.config-help { font-size: 12px; line-height: 1.5; margin-top: 6px; }
+.config-import-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.input-file {
+  flex: 1; min-width: 180px; max-width: 100%;
+  color: var(--muted); font-size: 13px;
+}
+.input-file::file-selector-button {
+  margin-right: 10px;
+  border: 1px solid var(--line);
+  background: #3a3935;
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+.input-select {
+  flex: 1; min-width: 160px;
+  background: #23221f;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+}
+.input-select:focus, .input-file:focus { outline: 2px solid rgba(129,182,76,.35); outline-offset: 1px; }

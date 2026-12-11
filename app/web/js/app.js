@@ -25,7 +25,7 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.6.0",
+    version: "0.7.0",
     page: "inicio",
     error: "",
     pendingOffline: "",
@@ -63,7 +63,9 @@
     drillIndex: 0,
     drillAnswer: null,
     drillSubmitting: false,
-    drillSelectedUci: ""
+    drillSelectedUci: "",
+    configBusy: "",
+    configMsg: ""
   };
 
   var FALLBACK_FOCUS_FEN = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
@@ -2254,12 +2256,15 @@
     var platform = profile.platform === "demo" ? "Demonstração" : (profile.platform === "local" ? "Conta local" : "Chess.com");
     var classes = (settings.time_classes || ["bullet"]).join(", ");
     var reportButton = state.demo
-      ? '<button type="button" class="btn btn-secondary btn-sm" data-action="soon">Baixar relatório</button>'
+      ? '<button type="button" class="btn btn-secondary btn-sm" data-action="config-export-demo">Baixar relatório</button>'
       : '<a class="btn btn-secondary btn-sm" href="/api/export/report" target="_blank" rel="noopener">Baixar relatório</a>';
+    var busy = state.configBusy || "";
+    var msg = state.configMsg || "";
 
     return '' +
       pageHead("Preferências", "Configurações", "Conta, sincronização, engine e dados locais.", "") +
       demoBanner() +
+      (msg ? '<div class="config-msg">' + esc(msg) + '</div>' : '') +
       '<div class="settings-grid">' +
         '<section class="card settings-card">' +
           '<div class="section-head"><div><h3>Conta</h3><p>Seu perfil público.</p></div>' + icon("plug") + '</div>' +
@@ -2276,10 +2281,11 @@
             '<button type="button" class="btn btn-secondary btn-sm" data-action="disconnect">Desconectar</button>' +
           '</div>' +
         '</section>' +
+
         '<section class="card settings-card">' +
           '<div class="section-head"><div><h3>Sincronização</h3><p>Partidas novas do Chess.com.</p></div>' + icon("sync") + '</div>' +
           '<div class="switch-row"><span>Sincronizar automaticamente</span>' +
-            '<button type="button" class="switch' + (settings.auto_sync ? " is-on" : "") + '" data-action="soon" aria-label="Sincronizar automaticamente"></button>' +
+            '<button type="button" class="switch' + (settings.auto_sync ? " is-on" : "") + '" data-action="config-toggle-sync" aria-label="Sincronizar automaticamente" aria-pressed="' + (settings.auto_sync ? "true" : "false") + '"></button>' +
           '</div>' +
           '<div class="kv">' +
             '<div class="kv-row"><span>Status</span><strong>' + esc(syncLabel()) + '</strong></div>' +
@@ -2288,9 +2294,17 @@
           '</div>' +
           '<div class="card-actions">' +
             '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar agora</button>' +
-            '<button type="button" class="btn btn-secondary btn-sm" data-action="soon">Importar PGN</button>' +
+          '</div>' +
+          '<div class="config-import">' +
+            '<label class="config-label" for="pgn-file">Importar PGN</label>' +
+            '<p class="muted config-help">Use se a sincronização não trouxer tudo. O arquivo fica no seu PC.</p>' +
+            '<div class="config-import-row">' +
+              '<input id="pgn-file" class="input-file" type="file" accept=".pgn,text/plain" />' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-action="config-import-pgn"' + (busy === "import" ? ' disabled' : '') + '>' + (busy === "import" ? 'Importando...' : 'Importar PGN') + '</button>' +
+            '</div>' +
           '</div>' +
         '</section>' +
+
         '<section class="card settings-card">' +
           '<div class="section-head"><div><h3>Engine</h3><p>Stockfish no seu PC.</p></div>' + icon("spark") + '</div>' +
           '<div class="kv">' +
@@ -2298,10 +2312,20 @@
             '<div class="kv-row"><span>Engine</span><strong>' + esc(engine.label || "—") + '</strong></div>' +
             '<div class="kv-row"><span>Profundidade</span><strong>' + esc(engine.depth || settings.depth || 12) + '</strong></div>' +
           '</div>' +
+          '<div class="config-field">' +
+            '<label class="config-label" for="depth-select">Profundidade da análise</label>' +
+            '<div class="config-import-row">' +
+              '<select id="depth-select" class="input-select">' +
+                [8,10,12,14,16].map(function (d) { var cur = Number(settings.depth || 12); return '<option value="' + d + '"' + (cur === d ? ' selected' : '') + '>' + d + ' (mais ' + (d <= 10 ? 'rápido' : (d >= 14 ? 'preciso' : 'equilibrado')) + ')</option>'; }).join('') +
+              '</select>' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-action="config-save-depth"' + (busy === "settings" ? ' disabled' : '') + '>Salvar</button>' +
+            '</div>' +
+          '</div>' +
           '<div class="card-actions">' +
-            '<button type="button" class="btn btn-secondary btn-sm" data-action="soon">Reanalisar tudo</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="config-reanalyze"' + (busy === "reanalyze" ? ' disabled' : '') + '>' + (busy === "reanalyze" ? 'Reanalisando...' : 'Reanalisar tudo') + '</button>' +
           '</div>' +
         '</section>' +
+
         '<section class="card settings-card">' +
           '<div class="section-head"><div><h3>Dados</h3><p>Fica tudo no seu computador.</p></div>' + icon("database") + '</div>' +
           '<div class="kv">' +
@@ -2311,8 +2335,9 @@
             '<div class="kv-row"><span>Exercícios</span><strong>' + esc(counts.drills || 0) + '</strong></div>' +
           '</div>' +
           '<div class="card-actions">' + reportButton +
-            '<button type="button" class="btn btn-secondary btn-sm" data-action="soon">Limpar análise</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-action="config-clear-analysis"' + (busy === "clear" ? ' disabled' : '') + '>Limpar análise</button>' +
           '</div>' +
+          '<p class="muted config-help">"Limpar análise" remove avaliações e exercícios, mas mantém as partidas importadas.</p>' +
         '</section>' +
       '</div>' +
       '<div class="settings-foot">' +
@@ -3050,6 +3075,141 @@
     }, attempt === 0 ? 1600 : 2600);
   }
 
+  async function toggleAutoSync() {
+    if (state.demo) {
+      state.settings = Object.assign({}, state.settings, { auto_sync: !state.settings.auto_sync });
+      toast(state.settings.auto_sync ? "Sincronização automática ligada (demo)." : "Sincronização automática desligada (demo).");
+      render();
+      return;
+    }
+    var next = !state.settings.auto_sync;
+    state.configBusy = "settings";
+    render();
+    try {
+      var res = await TMM_API.post("/api/settings", { auto_sync: next });
+      state.settings = res.settings || Object.assign({}, state.settings, { auto_sync: next });
+      toast(next ? "Sincronização automática ligada." : "Sincronização automática desligada.");
+    } catch (error) {
+      toast(error.message || "Não consegui salvar a configuração.", "error");
+    } finally {
+      state.configBusy = "";
+      render();
+    }
+  }
+
+  async function saveDepthSetting() {
+    var sel = document.getElementById("depth-select");
+    var depth = sel ? Number(sel.value) : Number((state.settings || {}).depth || 12);
+    if (!depth || depth < 4) depth = 12;
+    if (state.demo) {
+      state.settings = Object.assign({}, state.settings, { depth: depth });
+      state.engine = Object.assign({}, state.engine, { depth: depth });
+      toast("Profundidade salva (demo): " + depth + ".");
+      render();
+      return;
+    }
+    state.configBusy = "settings";
+    render();
+    try {
+      var res = await TMM_API.post("/api/settings", { depth: depth });
+      state.settings = res.settings || Object.assign({}, state.settings, { depth: depth });
+      state.engine = Object.assign({}, state.engine, { depth: depth });
+      toast("Profundidade salva: " + depth + ".");
+    } catch (error) {
+      toast(error.message || "Não consegui salvar a profundidade.", "error");
+    } finally {
+      state.configBusy = "";
+      render();
+    }
+  }
+
+  async function importPgnFromInput() {
+    var input = document.getElementById("pgn-file");
+    var file = input && input.files && input.files[0];
+    if (!file) {
+      toast("Escolha um arquivo .pgn primeiro.", "error");
+      return;
+    }
+    if (state.demo) {
+      toast("Importação de PGN simulada no modo demo.");
+      if (input) input.value = "";
+      return;
+    }
+    state.configBusy = "import";
+    state.configMsg = "";
+    render();
+    try {
+      var text = await file.text();
+      var username = (state.profile && state.profile.username) || null;
+      var res = await TMM_API.post("/api/import/pgn", { pgn: text, username: username, max_games: 500 });
+      var imported = (res && res.imported) || 0;
+      var skipped = (res && res.skipped) || 0;
+      state.configMsg = "PGN importado: " + imported + " nova(s), " + skipped + " já existente(s).";
+      toast("PGN importado: " + imported + " nova(s).");
+      await refresh();
+      await fetchDashboard();
+      invalidateMelhorias();
+      invalidateReview();
+    } catch (error) {
+      toast(error.message || "Não consegui importar o PGN.", "error");
+    } finally {
+      state.configBusy = "";
+      var input2 = document.getElementById("pgn-file");
+      if (input2) input2.value = "";
+      render();
+    }
+  }
+
+  async function reanalyzeAll() {
+    if (state.demo) {
+      toast("Reanálise simulada no modo demo.");
+      return;
+    }
+    if (!window.confirm("Reanalisar todas as partidas? Isso vai refazer a análise com o Stockfish.")) return;
+    state.configBusy = "reanalyze";
+    render();
+    try {
+      await TMM_API.post("/api/analyze/retry", { all: true });
+      toast("Reanálise iniciada.");
+      state.dashboardStale = true;
+      invalidateMelhorias();
+      invalidateReview();
+      await refresh();
+    } catch (error) {
+      toast(error.message || "Não consegui iniciar a reanálise.", "error");
+    } finally {
+      state.configBusy = "";
+      render();
+    }
+  }
+
+  async function clearAnalysis() {
+    if (state.demo) {
+      toast("Análise limpa (demo).");
+      state.counts = Object.assign({}, state.counts, { events: 0, moves: 0, drills: 0, done: 0, pending: state.counts.games || 0 });
+      render();
+      return;
+    }
+    if (!window.confirm("Limpar a análise? As partidas importadas continuam, mas avaliações, erros e exercícios serão removidos.")) return;
+    state.configBusy = "clear";
+    render();
+    try {
+      await TMM_API.post("/api/reset", { scope: "analysis" });
+      toast("Análise limpa. As partidas foram mantidas.");
+      state.configMsg = "Análise limpa. Você pode sincronizar/reanalisar quando quiser.";
+      state.dashboard = null;
+      invalidateMelhorias();
+      invalidateReview();
+      await refresh();
+      await fetchDashboard();
+    } catch (error) {
+      toast(error.message || "Não consegui limpar a análise.", "error");
+    } finally {
+      state.configBusy = "";
+      render();
+    }
+  }
+
   async function doDisconnect() {
     if (!window.confirm("Desconectar " + ((state.profile && state.profile.username) || "esta conta") + "? As partidas analisadas continuam salvas no seu PC.")) {
       return;
@@ -3283,6 +3443,36 @@
       state.drillAnswer = null;
       state.drillSelectedUci = "";
       render();
+      return;
+    }
+    if (action === "config-toggle-sync") {
+      event.preventDefault();
+      toggleAutoSync();
+      return;
+    }
+    if (action === "config-import-pgn") {
+      event.preventDefault();
+      importPgnFromInput();
+      return;
+    }
+    if (action === "config-save-depth") {
+      event.preventDefault();
+      saveDepthSetting();
+      return;
+    }
+    if (action === "config-reanalyze") {
+      event.preventDefault();
+      reanalyzeAll();
+      return;
+    }
+    if (action === "config-clear-analysis") {
+      event.preventDefault();
+      clearAnalysis();
+      return;
+    }
+    if (action === "config-export-demo") {
+      event.preventDefault();
+      toast("No app real, o relatório HTML é baixado por aqui.");
       return;
     }
     if (action === "disconnect") {

@@ -1,88 +1,63 @@
-THE MISSING MOVE — como rodar
-==============================
+THE MISSING MOVE — como usar
+============================
 
-O que este programa faz
------------------------
-Le suas partidas de bullet do Chess.com, passa cada lance pelo Stockfish e
-gera um relatorio em HTML com:
+O que é
+-------
+App local para o jogador Rakerls (Chess.com, bullet). Ele:
+- sincroniza suas partidas públicas do Chess.com;
+- analisa cada lance com o Stockfish;
+- mostra erros com a posição real, o melhor lance e uma explicação;
+- transforma erros em exercícios (repetição espaçada).
 
-  - quantos erros graves, erros e imprecisoes voce cometeu
-  - quanto voce perde por tipo de erro (peca pendurada, troca ruim, tempo...)
-  - em que fase da partida (abertura, meio-jogo, final) os erros se concentram
-  - a curva do relogio (em que tempo restante voce erra mais)
-  - quantas partidas voce perdeu no tempo estando ganho
-  - os 10 lances mais caros, com link para a partida
-  - um plano de treino curto, em ordem de prioridade
-
-Depois de baixar o Stockfish uma vez, a analise roda sem internet.
+Tudo roda no seu PC. Não pede senha do Chess.com. Não tem mensalidade.
 
 
-Como rodar (3 passos)
----------------------
-0. Tenha o arquivo .pgn das suas partidas.
-   Se a pasta data\pgn nao existir, crie (ou deixe o RODAR.bat criar).
-   Jeito mais facil, sem login e sem instalar nada:
-   - No navegador, abra:
-       https://api.chess.com/pub/player/rakerls/games/archives
-   - Ele mostra os meses (ex.: 2026/07). Para cada mes, abra o endereco
-     trocando /archives pelo mes e acrescentando /pgn, por exemplo:
-       https://api.chess.com/pub/player/rakerls/games/2026/07/pgn
-   - O navegador baixa um arquivo .pgn. Salve TODOS dentro de:
-       data\pgn\
-     Pode ser mais de um arquivo: o programa junta sozinho.
-   (Se aparecer texto na tela em vez de baixar, use o botao direito >
-    "Salvar como..." e escolha a pasta data\pgn.)
+Como abrir (recomendado)
+------------------------
+1. Dê duplo clique em  ABRIR.bat
+2. Na primeira vez ele cria o ambiente Python, instala dependências e
+   baixa o Stockfish (pode demorar um pouco).
+3. O navegador abre em http://127.0.0.1:8765
+4. Digite seu usuário do Chess.com (Rakerls) e clique em "Sincronizar partidas".
 
-   Alternativa: https://www.chess.com/games/archive/rakerls e use a opcao
-   de exportar/baixar PGN, se aparecer para a sua conta.
-
-1. De duplo clique em  RODAR.bat
-2. Espere. A primeira vez baixa o Stockfish e pode demorar 1-2 minutos.
-   Depois a analise roda e mostra o progresso ("faltam ~Xs").
-3. No fim, o relatorio abre sozinho no navegador (relatorio.html).
-
-Se o Windows avisar que o arquivo nao tem assinatura, clique em
-"Mais informacoes" > "Executar assim mesmo". E so um .bat local, sem instalador.
+Para fechar: feche a janela preta do ABRIR.bat (ou Ctrl+C).
 
 
-Quanto tempo leva
------------------
-O RODAR.bat analisa as 200 partidas mais recentes, em profundidade 12.
-Num PC comum isso leva de 10 a 30 minutos. Pode deixar rodando.
+Se você não quiser conectar agora
+---------------------------------
+Você pode entrar no modo local e importar um arquivo .pgn em Configurações.
+Para baixar PGNs do Chess.com:
+  https://api.chess.com/pub/player/rakerls/games/2026/07/pgn
+(troque o mês/ano; salve o arquivo .pgn no PC e importe no app)
 
-Para analisar TODAS as partidas (mais lento), abra o Prompt de Comando nesta
-pasta e rode:
 
-  .venv\Scripts\python.exe -m app.cli analyze --pgn data\pgn\rakerls.pgn --out relatorio.html
+Requisitos
+----------
+- Windows com Python 3 instalado (https://www.python.org/downloads/)
+  Marque "Add python.exe to PATH" na instalação.
+- Internet na primeira execução (para instalar dependências e baixar Stockfish)
+  e para sincronizar partidas do Chess.com. A análise em si roda localmente.
 
-Para analisar menos (mais rapido), acrescente:  --limit 50
-Para rodar mais fundo (mais preciso), acrescente:  --depth 14
+
+Onde ficam os dados
+-------------------
+  data/app.db                 banco local (partidas, análises, exercícios)
+  data/stockfish/stockfish.exe  engine baixado automaticamente
+  data/pgn/                   PGNs importados/baixados (se houver)
+
+Os dados ficam só no seu computador.
+
+
+Modo antigo (relatório HTML)
+----------------------------
+O arquivo RODAR.bat gera o relatório HTML antigo (relatorio.html).
+O app novo (ABRIR.bat) é o recomendado.
 
 
 Se der erro
 -----------
-A tela mostra "[ERRO] ...". Copie a mensagem inteira e me envie.
-O teste automatico que roda antes da analise (self-test) nao precisa do
-Stockfish, entao se ele passar o problema esta no engine ou no PGN.
-
-
-Onde ficam as coisas
---------------------
-  data\pgn\rakerls.pgn        suas partidas (pode trocar por outro arquivo)
-  data\stockfish\stockfish.exe  engine baixado automaticamente
-  relatorio.html              o relatorio final
-  relatorio.json              os mesmos numeros, em formato de dados
-
-Os arquivos HTML na raiz sao ferramentas de apoio:
-  preview.html    relatorio de EXEMPLO com dados simulados (abra no navegador).
-                  Precisa de internet, porque carrega o Python do Pyodide.
-  e2e.html        teste automatico do pipeline (desenvolvimento).
-  syntaxcheck.html, realcheck.html, uploadcheck.html
-                  testes antigos de desenvolvimento; podem ser apagados.
-
-Partes do modelo que sao ESTIMATIVA (nao medicao):
-  - o fator de recuperacao por tipo de erro
-  - a conversao de "custo" para pontos de rating
-  - a tabela de referencia por faixa de rating
-O relatorio diz isso em "Como ler este relatorio". Trate o "+X de rating"
-como ordem de grandeza, nao como promessa.
+A tela preta mostra "[ERRO] ...". Copie a mensagem inteira.
+Causas comuns:
+- Python não instalado / não está no PATH
+- Sem internet para baixar Stockfish na primeira vez
+- Stockfish bloqueado pelo Windows (desbloqueie o .exe em data\stockfish)

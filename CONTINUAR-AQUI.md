@@ -19,6 +19,9 @@ O login é só o username público; existe fallback de importar PGN.
 
 ## Estado atual (importante)
 
+> Sprints 1-8 do app web implementadas (frontend+backend locais). Falta validação
+> real em Windows e com dados reais do Chess.com.
+
 ### Pronto e testado antes
 - Pipeline completo de análise: `app/pipeline`, `app/classify`, `app/features`,
   `app/engine`, `app/aggregate`, `app/score`.
@@ -146,19 +149,27 @@ O login é só o username público; existe fallback de importar PGN.
 - Modo demo com exercícios simulados e correção local.
 - `app/web/styles.css` ganhou layout responsivo do treino.
 
-### O que FALTA (próximos sprints)
-1. ~~**Sprint 3 — Início** com dados reais do `/api/*`~~ (concluído).
-2. ~~**Sprint 4 — Melhorias + Aberturas**~~ (concluído).
-3. ~~**Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
-   e salto para erros~~ (concluído).
-4. ~~**Sprint 6 — Treino** com repetição espaçada e resposta por lance~~ (concluído).
-5. **Sprint 7 — Configurações** completas: importar PGN, sync, engine,
-   exportar relatório, limpar análise.
-6. **Sprint 8 — `ABRIR.bat`**, `LEIA-ME.txt` novo e validação final:
-   criar venv, instalar dependências, baixar Stockfish se faltar, subir
-   `python -m app.server.main` e abrir o navegador.
-7. **Testar de verdade em Windows** (aqui o shell está bloqueado).
-8. **Validar a API** com dados reais do Chess.com.
+### Sprint 7 concluída — Configurações
+- `app/web/js/app.js`: configurações funcionais (toggle sync automático via
+  `/api/settings`, salvar profundidade, importar PGN por arquivo via
+  `/api/import/pgn`, reanalisar tudo via `/api/analyze/retry`, limpar análise
+  via `/api/reset` com escopo `analysis`, exportar relatório via
+  `/api/export/report`).
+- UI mostra status real de conta/sync/engine/contagens e mensagens de resultado.
+- Modo demo simula ações com segurança (sem backend).
+- `app/web/styles.css`: estilos dos campos de import/config.
+
+### Sprint 8 concluída — ABRIR/LEIA-ME
+- `ABRIR.bat`: cria venv, instala dependências, roda bootstrap do Stockfish,
+  sobe `python -m app.server.main` com `TMM_OPEN_BROWSER=1`.
+- `LEIA-ME.txt`: instruções atualizadas para o app web (ABRIR.bat) + fallback PGN.
+- `RODAR.bat` mantido como fluxo legado do relatório HTML.
+
+### O que FALTA (validação real)
+1. ~~Sprints 1-8 do app web~~ (concluídas no código).
+2. **Testar de verdade em Windows** (aqui o shell está bloqueado).
+3. **Validar a API** com dados reais do Chess.com (sync/import/análise/drills).
+4. Ajustes finos de UX após teste real (textos, bordas, casos vazios).
 
 ## Como rodar numa máquina normal (Windows)
 
