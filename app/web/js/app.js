@@ -25,14 +25,28 @@
     engine: {},
     sync: {},
     analysis: {},
-    version: "0.3.0",
+    version: "0.4.0",
     page: "inicio",
     error: "",
     pendingOffline: "",
     dashboard: null,
     dashboardLoading: false,
     dashboardError: "",
-    dashboardStale: false
+    dashboardStale: false,
+    patterns: null,
+    patternSpotlight: null,
+    patternsGames: 0,
+    patternsTotalCost: 0,
+    patternsLoading: false,
+    patternsError: "",
+    openings: null,
+    openingsGames: 0,
+    openingsTotals: {},
+    openingsLoading: false,
+    openingsError: "",
+    openingsColor: "all",
+    activePattern: "",
+    activeExample: 0
   };
 
   var FALLBACK_FOCUS_FEN = "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 b - - 0 1";
@@ -113,9 +127,9 @@
       motif_label: "Garfo de cavalo (rei + torre)",
       severity: "blunder",
       severity_label: "erro grave",
-      played: "Nd3",
-      best: "Nf3+",
-      why: "O cavalo saltou para f3 dando xeque e atacando a torre em e1. O rei precisa sair e a torre cai.",
+      played: "h3",
+      best: "Rf1",
+      why: "Depois de h3, o cavalo salta para f3 com xeque e ataca a torre em e1 ao mesmo tempo. O rei precisa sair e a torre cai.",
       rule: "Antes de mover, veja as casas de onde um cavalo pode dar xeque duplo. Se o rei e a torre estão na mira do mesmo salto, mova uma das peças, defenda a casa de salto ou troque o cavalo.",
       checklist: [
         "Localize o rei e as peças valiosas na mesma área.",
@@ -127,47 +141,341 @@
       phase_label: "meio-jogo",
       clock: 6,
       move_number: 24,
-      pv: "Nf3+ Kg1 Nxe1",
+      pv: "h3 Nf3+ Kg2 Nxe1+",
       opening: "Italian Game",
       opponent: "PedroBullet",
-      fen: FALLBACK_FOCUS_FEN,
-      best_uci: "e5f3",
-      played_uci: "e5d3",
-      player_color: "black"
+      fen: "6k1/5ppp/8/4n3/8/8/5PPP/4R1K1 w - - 0 1",
+      best_uci: "e1f1",
+      played_uci: "h2h3",
+      player_color: "white"
     };
     return Object.assign(lesson, overrides || {});
   }
 
-  function demoDashboard() {
+  function demoPatternsPayload() {
     var forkLesson = demoLesson();
+    var forkLesson2 = demoLesson({
+      headline: "Garfo repetido: mesma casa, outra partida",
+      why: "Você jogou h3 de novo e o cavalo saltou para f3. A torre em e1 caiu do mesmo jeito.",
+      cost_pct: 26,
+      clock: 3,
+      move_number: 19,
+      opening: "London System",
+      opponent: "KaioRapido"
+    });
+
     var hangingLesson = demoLesson({
-      headline: "Peça pendurada: a torre em e1",
+      headline: "Peça pendurada: a dama em d1",
       tag: "hanging_piece",
       tag_label: "Peça pendurada",
       motif: "",
       motif_label: "",
-      played: "Nd3",
-      best: "Nf3+",
-      why: "Depois do seu lance, a torre em e1 ficou sem defesa suficiente.",
+      played: "Kh1",
+      best: "Qd2",
+      why: "Kh1 não salvou a dama: o cavalo em e3 captura em d1 e você perde a peça mais valiosa.",
       cost_pct: 22,
-      fen: FALLBACK_FOCUS_FEN,
-      best_uci: "e5f3",
-      played_uci: "e5d3"
+      opening: "Italian Game",
+      opponent: "NinaTatica",
+      fen: "6k1/5ppp/8/8/8/4n3/5PPP/3Q2K1 w - - 0 1",
+      best_uci: "d1d2",
+      played_uci: "g1h1",
+      player_color: "white"
     });
+
     var tradeLesson = demoLesson({
-      headline: "Troca ruim",
+      headline: "Troca ruim: torre por peão",
       tag: "bad_trade",
       tag_label: "Troca ruim",
       motif: "",
       motif_label: "",
-      played: "Nxe1",
-      best: "Nf3+",
-      why: "A troca deixava cerca de uma peça menor a menos do que a melhor continuação.",
-      cost_pct: 14,
-      fen: FALLBACK_FOCUS_FEN,
-      best_uci: "e5f3",
-      played_uci: "e5e1"
+      played: "Rxe5",
+      best: "Rd1",
+      why: "Rxe5 parecia ganhar um peão, mas o cavalo em c6 recaptura em e5. Você entrega a torre por um peão.",
+      cost_pct: 18,
+      phase: "abertura",
+      phase_label: "abertura",
+      move_number: 14,
+      clock: 8,
+      opening: "Italian Game",
+      opponent: "AnaBullet",
+      fen: "6k1/5ppp/2n5/4p3/8/8/5PPP/4R1K1 w - - 0 1",
+      best_uci: "e1d1",
+      played_uci: "e1e5",
+      player_color: "white"
     });
+
+    var mateLesson = demoLesson({
+      headline: "Mate em 1 perdido",
+      tag: "missed_mate",
+      tag_label: "Mate perdido",
+      motif: "",
+      motif_label: "",
+      played: "Qd3",
+      best: "Qxg7#",
+      why: "Havia mate em um lance com Qxg7#. Qd3 deixou o rei escapar e a partida continuou.",
+      cost_pct: 40,
+      phase: "final",
+      phase_label: "final",
+      move_number: 38,
+      clock: 2,
+      opening: "Italian Game",
+      opponent: "LucasMate",
+      fen: "7k/6pp/5KQ1/8/8/8/8/8 w - - 0 1",
+      best_uci: "g6g7",
+      played_uci: "g6d3",
+      player_color: "white"
+    });
+
+    var timeLesson = demoLesson({
+      headline: "Erro no relógio: 0-3s",
+      tag: "time_pressure",
+      tag_label: "Pressão de tempo",
+      motif: "",
+      motif_label: "",
+      played: "Rd3",
+      best: "Rxd6",
+      why: "Com 2 segundos no relógio, Rd3 deixou a dama em d6 escapar. Rxd6 ganhava a dama na hora.",
+      cost_pct: 15,
+      phase: "final",
+      phase_label: "final",
+      move_number: 41,
+      clock: 2,
+      opening: "Caro-Kann Defense",
+      opponent: "BiaXeque",
+      fen: "6k1/5ppp/3q4/8/8/8/5PPP/3R2K1 w - - 0 1",
+      best_uci: "d1d6",
+      played_uci: "d1d3",
+      player_color: "white"
+    });
+
+    var patterns = [
+      {
+        key: "fork_allowed",
+        label: "Garfo/ataque duplo",
+        description: "Ataques duplos, principalmente saltos de cavalo.",
+        count: 31,
+        cost_wp: 3.42,
+        share: 0.31,
+        cost_per_game: 0.029,
+        delta_rating: 18.4,
+        severity: { blunder: 14, mistake: 12, inaccuracy: 5 },
+        games: 24,
+        phases: { "meio-jogo": 17, "final": 8, "abertura": 6 },
+        clock: [
+          { bucket: "0-3s", errors: 11, cost: 1.8 },
+          { bucket: "3-10s", errors: 13, cost: 1.1 },
+          { bucket: "10-30s", errors: 6, cost: 0.4 },
+          { bucket: "30s+", errors: 1, cost: 0.12 }
+        ],
+        openings: [
+          { opening: "Italian Game", count: 12, cost: 1.6 },
+          { opening: "London System", count: 8, cost: 0.9 },
+          { opening: "Caro-Kann Defense", count: 6, cost: 0.7 }
+        ],
+        examples: [forkLesson, forkLesson2],
+        lesson: forkLesson,
+        motifs: [
+          { key: "motif:knight_fork_king_rook", label: "Garfo de cavalo (rei + torre)", count: 19, cost: 2.6 }
+        ]
+      },
+      {
+        key: "hanging_piece",
+        label: "Peça pendurada",
+        description: "Peças suas que o adversário podia capturar com lucro.",
+        count: 26,
+        cost_wp: 2.48,
+        share: 0.22,
+        cost_per_game: 0.021,
+        delta_rating: 12.2,
+        severity: { blunder: 9, mistake: 12, inaccuracy: 5 },
+        games: 21,
+        phases: { "meio-jogo": 15, "abertura": 7, "final": 4 },
+        clock: [
+          { bucket: "0-3s", errors: 9, cost: 1.2 },
+          { bucket: "3-10s", errors: 11, cost: 0.9 },
+          { bucket: "10-30s", errors: 5, cost: 0.3 },
+          { bucket: "30s+", errors: 1, cost: 0.08 }
+        ],
+        openings: [
+          { opening: "Caro-Kann Defense", count: 9, cost: 1.0 },
+          { opening: "Italian Game", count: 7, cost: 0.8 },
+          { opening: "Sicilian Defense", count: 4, cost: 0.4 }
+        ],
+        examples: [hangingLesson],
+        lesson: hangingLesson,
+        motifs: []
+      },
+      {
+        key: "bad_trade",
+        label: "Troca ruim",
+        description: "Trocas em que você entrega mais material do que recebe.",
+        count: 14,
+        cost_wp: 1.62,
+        share: 0.15,
+        cost_per_game: 0.014,
+        delta_rating: 10.8,
+        severity: { blunder: 5, mistake: 7, inaccuracy: 2 },
+        games: 12,
+        phases: { "abertura": 8, "meio-jogo": 6 },
+        clock: [
+          { bucket: "3-10s", errors: 8, cost: 0.8 },
+          { bucket: "10-30s", errors: 5, cost: 0.5 },
+          { bucket: "0-3s", errors: 1, cost: 0.3 }
+        ],
+        openings: [
+          { opening: "Italian Game", count: 6, cost: 0.8 },
+          { opening: "Scandinavian Defense", count: 4, cost: 0.4 }
+        ],
+        examples: [tradeLesson],
+        lesson: tradeLesson,
+        motifs: []
+      },
+      {
+        key: "missed_mate",
+        label: "Mate perdido",
+        description: "Xeques e mates que estavam na posição e passaram.",
+        count: 6,
+        cost_wp: 1.05,
+        share: 0.095,
+        cost_per_game: 0.009,
+        delta_rating: 9.2,
+        severity: { blunder: 6, mistake: 0, inaccuracy: 0 },
+        games: 5,
+        phases: { "final": 6 },
+        clock: [
+          { bucket: "0-3s", errors: 4, cost: 0.7 },
+          { bucket: "3-10s", errors: 2, cost: 0.35 }
+        ],
+        openings: [
+          { opening: "Italian Game", count: 3, cost: 0.6 },
+          { opening: "King's Pawn Game", count: 2, cost: 0.3 }
+        ],
+        examples: [mateLesson],
+        lesson: mateLesson,
+        motifs: []
+      },
+      {
+        key: "time_pressure",
+        label: "Pressão de tempo",
+        description: "Parte do custo que pertence ao relógio, não à visão.",
+        count: 22,
+        cost_wp: 0.66,
+        share: 0.06,
+        cost_per_game: 0.006,
+        delta_rating: null,
+        severity: { blunder: 4, mistake: 11, inaccuracy: 7 },
+        games: 18,
+        phases: { "meio-jogo": 9, "final": 13 },
+        clock: [
+          { bucket: "0-3s", errors: 14, cost: 0.5 },
+          { bucket: "3-10s", errors: 8, cost: 0.16 }
+        ],
+        openings: [
+          { opening: "Caro-Kann Defense", count: 8, cost: 0.3 },
+          { opening: "London System", count: 5, cost: 0.2 }
+        ],
+        examples: [timeLesson],
+        lesson: timeLesson,
+        motifs: []
+      }
+    ];
+
+    return {
+      patterns: patterns,
+      spotlight: {
+        key: "motif:knight_fork_king_rook",
+        label: "Garfo de cavalo (rei + torre)",
+        count: 19,
+        cost_wp: 3.42,
+        share: 0.31,
+        games: 15,
+        top_opening: "Italian Game",
+        example: forkLesson
+      },
+      games: 118,
+      total_cost: 11.03
+    };
+  }
+
+  function demoOpening(data) {
+    var games = data.games;
+    var draws = data.draws || 0;
+    return {
+      opening: data.opening,
+      games: games,
+      wins: data.wins,
+      draws: draws,
+      losses: games - data.wins - draws,
+      win_rate: games ? data.wins / games : 0,
+      acpl_wp: data.acpl,
+      errors: data.errors,
+      errors_per_game: games ? Math.round((data.errors / games) * 100) / 100 : 0,
+      blunders: data.blunders,
+      cost_wp: data.cost,
+      top_tag: data.tag,
+      top_tag_label: data.tagLabel,
+      knight_forks: data.forks || 0,
+      colors: data.colors,
+      suggestion: data.suggestion
+    };
+  }
+
+  function demoOpenings() {
+    var openings = [
+      demoOpening({
+        opening: "Italian Game", games: 30, wins: 15, draws: 5, acpl: 0.052, errors: 71,
+        blunders: 18, cost: 3.1, tag: "fork_allowed", tagLabel: "Garfo/ataque duplo",
+        forks: 8, colors: { white: 30, black: 0 },
+        suggestion: "Estudar ou testar outra linha nesta abertura. Treine a defesa contra o garfo de cavalo."
+      }),
+      demoOpening({
+        opening: "Caro-Kann Defense", games: 24, wins: 14, draws: 4, acpl: 0.044, errors: 48,
+        blunders: 11, cost: 2.2, tag: "hanging_piece", tagLabel: "Peça pendurada",
+        forks: 2, colors: { black: 24, white: 0 },
+        suggestion: "Manter. Você pontua bem aqui."
+      }),
+      demoOpening({
+        opening: "London System", games: 20, wins: 8, draws: 3, acpl: 0.058, errors: 55,
+        blunders: 15, cost: 2.6, tag: "fork_allowed", tagLabel: "Garfo/ataque duplo",
+        forks: 6, colors: { white: 20, black: 0 },
+        suggestion: "Estudar ou testar outra linha nesta abertura. Treine a defesa contra o garfo de cavalo."
+      }),
+      demoOpening({
+        opening: "Sicilian Defense", games: 16, wins: 9, draws: 2, acpl: 0.041, errors: 30,
+        blunders: 7, cost: 1.4, tag: "bad_trade", tagLabel: "Troca ruim",
+        forks: 1, colors: { black: 16, white: 0 },
+        suggestion: "Manter. Você pontua bem aqui."
+      }),
+      demoOpening({
+        opening: "Scandinavian Defense", games: 11, wins: 4, draws: 2, acpl: 0.061, errors: 29,
+        blunders: 10, cost: 1.5, tag: "bad_trade", tagLabel: "Troca ruim",
+        forks: 2, colors: { black: 11, white: 0 },
+        suggestion: "Estudar ou testar outra linha nesta abertura."
+      }),
+      demoOpening({
+        opening: "King's Pawn Game", games: 9, wins: 4, draws: 2, acpl: 0.055, errors: 20,
+        blunders: 6, cost: 0.9, tag: "hanging_piece", tagLabel: "Peça pendurada",
+        forks: 0, colors: { white: 9, black: 0 },
+        suggestion: "Observar mais partidas antes de mudar."
+      }),
+      demoOpening({
+        opening: "Four Knights Game", games: 8, wins: 3, draws: 1, acpl: 0.063, errors: 19,
+        blunders: 7, cost: 0.8, tag: "fork_allowed", tagLabel: "Garfo/ataque duplo",
+        forks: 3, colors: { white: 8, black: 0 },
+        suggestion: "Observar mais partidas antes de mudar. Treine a defesa contra o garfo de cavalo."
+      })
+    ];
+    return {
+      openings: openings,
+      games: 118,
+      totals: { wins: 57, win_rate: 0.483 }
+    };
+  }
+
+  function demoDashboard() {
+    var demoPatterns = demoPatternsPayload();
+    var demoOpeningData = demoOpenings();
+    var forkLesson = demoPatterns.spotlight.example;
 
     return {
       empty: false,
@@ -201,61 +509,9 @@
         { label: "Garfo de cavalo (rei + torre)", share: 0.31, events: 19, action: "Treine 10 posições de garfo antes de jogar." },
         { label: "Peça pendurada", share: 0.22, events: 26, action: "Faça a varredura das capturas antes de cada lance." }
       ],
-      patterns: [
-        {
-          key: "motif:knight_fork_king_rook",
-          label: "Garfo de cavalo (rei + torre)",
-          description: "O cavalo salta, dá xeque e ataca a torre ao mesmo tempo.",
-          count: 19,
-          cost_wp: 3.42,
-          share: 0.31,
-          cost_per_game: 0.029,
-          delta_rating: 18.4,
-          severity: { blunder: 14, mistake: 5, inaccuracy: 0 },
-          games: 15,
-          examples: [forkLesson],
-          lesson: forkLesson,
-          motifs: []
-        },
-        {
-          key: "hanging_piece",
-          label: "Peça pendurada",
-          description: "Peças suas que o adversário podia capturar com lucro.",
-          count: 26,
-          cost_wp: 2.48,
-          share: 0.22,
-          games: 21,
-          examples: [hangingLesson],
-          lesson: hangingLesson,
-          motifs: []
-        },
-        {
-          key: "bad_trade",
-          label: "Troca ruim",
-          description: "Trocas em que você entrega mais material do que recebe.",
-          count: 14,
-          cost_wp: 1.62,
-          share: 0.15,
-          games: 12,
-          examples: [tradeLesson],
-          lesson: tradeLesson,
-          motifs: []
-        }
-      ],
-      spotlight: {
-        key: "motif:knight_fork_king_rook",
-        label: "Garfo de cavalo (rei + torre)",
-        count: 19,
-        cost_wp: 3.42,
-        share: 0.31,
-        games: 15,
-        top_opening: "Italian Game",
-        example: forkLesson
-      },
-      openings: [
-        { opening: "Italian Game", games: 34, wins: 17, win_rate: 0.5, errors: 71, cost_wp: 3.1, suggestion: "Estudar ou testar outra linha nesta abertura." },
-        { opening: "Caro-Kann Defense", games: 28, wins: 16, win_rate: 0.57, errors: 48, cost_wp: 2.2, suggestion: "Manter. Você pontua bem aqui." }
-      ],
+      patterns: demoPatterns.patterns,
+      spotlight: demoPatterns.spotlight,
+      openings: demoOpeningData.openings,
       defeats: {
         losses: 58,
         reasons: [
@@ -572,6 +828,12 @@
     return Math.round(number * 100) + "%";
   }
 
+  function fmtNum(value, digits) {
+    var number = Number(value);
+    if (!isFinite(number)) return "—";
+    return number.toFixed(digits == null ? 1 : digits).replace(".", ",");
+  }
+
   function resultInfo(result) {
     if (result === "win") return { label: "Vitória", cls: "is-win" };
     if (result === "draw") return { label: "Empate", cls: "is-draw" };
@@ -585,13 +847,14 @@
     return { from: clean.slice(0, 2), to: clean.slice(2, 4), color: color };
   }
 
-  function focusBoard(fen, orientation, played, best) {
+  function focusBoard(fen, orientation, played, best, label) {
     var ranks = String(fen || "").trim().split(/\s+/)[0].split("/").length;
     return '<div data-focus-board' +
       (ranks === 8 ? ' data-fen="' + esc(fen) + '"' : "") +
       ' data-orientation="' + (orientation === "black" ? "black" : "white") + '"' +
       ' data-played="' + esc(played || "") + '"' +
-      ' data-best="' + esc(best || "") + '"></div>';
+      ' data-best="' + esc(best || "") + '"' +
+      ' data-label="' + esc(label || "") + '"></div>';
   }
 
   function focusSection(d) {
@@ -778,38 +1041,338 @@
       recentSection(d);
   }
 
-  function viewMelhorias() {
+  function ensureActivePattern() {
+    var list = state.patterns || [];
+    var found = false;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === state.activePattern) { found = true; break; }
+    }
+    if (!found) {
+      state.activePattern = list.length ? list[0].key : "";
+      state.activeExample = 0;
+    }
+  }
+
+  function activePatternItem() {
+    var list = state.patterns || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].key === state.activePattern) return list[i];
+    }
+    return list[0] || null;
+  }
+
+  function patternExample(pattern) {
+    var examples = (pattern && pattern.examples) || [];
+    var index = Math.min(Math.max(0, Number(state.activeExample) || 0), Math.max(0, examples.length - 1));
+    var example = examples[index] || null;
+    var lesson = (example && example.lesson) || (example && example.fen ? example : null) || (pattern && pattern.lesson) || null;
+    return { lesson: lesson, example: example, index: index, count: examples.length };
+  }
+
+  function plural(count, one, many) {
+    return Number(count) === 1 ? one : many;
+  }
+
+  function severityChips(severity) {
+    if (!severity) return "";
+    var chips = [];
+    if (Number(severity.blunder)) chips.push('<span class="sev sev-blunder">' + Number(severity.blunder) + ' ' + plural(severity.blunder, "grave", "graves") + '</span>');
+    if (Number(severity.mistake)) chips.push('<span class="sev sev-mistake">' + Number(severity.mistake) + ' ' + plural(severity.mistake, "erro", "erros") + '</span>');
+    if (Number(severity.inaccuracy)) chips.push('<span class="sev sev-inaccuracy">' + Number(severity.inaccuracy) + ' ' + plural(severity.inaccuracy, "imprecisão", "imprecisões") + '</span>');
+    return chips.join("");
+  }
+
+  function topPhase(phases) {
+    var label = "";
+    var best = -1;
+    if (!phases) return label;
+    for (var key in phases) {
+      if (!Object.prototype.hasOwnProperty.call(phases, key)) continue;
+      if (Number(phases[key]) > best) { best = Number(phases[key]); label = key; }
+    }
+    return label;
+  }
+
+  function worstClock(clock) {
+    var bucket = null;
+    var best = -1;
+    (clock || []).forEach(function (item) {
+      if (Number(item.errors) > best) { best = Number(item.errors); bucket = item; }
+    });
+    return bucket ? "relógio " + bucket.bucket : "";
+  }
+
+  function melhoriasLoadingView() {
     return '' +
-      pageHead("Padrões", "Melhorias", "O que mais custa pontos nas suas partidas, em ordem de prioridade.", "") +
-      demoBanner() +
-      '<div class="two-col">' +
-        '<section class="card section-card">' +
-          '<div class="section-head"><div><h3>Seus padrões</h3><p>Agrupados por tipo de erro.</p></div>' + icon("target") + '</div>' +
-          '<div class="empty-block">' +
-            '<span class="empty-icon">' + icon("target") + '</span>' +
-            '<h3>Nenhum padrão ainda</h3>' +
-            '<p>Quando o Stockfish terminar de analisar, os erros aparecem aqui agrupados por tipo, com custo em win-probability, fases e aberturas.</p>' +
-            '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar partidas</button>' +
-          '</div>' +
-        '</section>' +
-        '<section class="card section-card">' +
-          '<div class="section-head"><div><h3>O que será medido</h3><p>Sem achismo.</p></div>' + icon("spark") + '</div>' +
-          '<ul class="check-list">' +
-            '<li>Peças penduradas e peças sem defesa.</li>' +
-            '<li>Garfos de cavalo, especialmente rei + torre.</li>' +
-            '<li>Trocas ruins e material entregue.</li>' +
-            '<li>Erros por relógio: 0-3s, 3-10s, 10-30s e 30s+.</li>' +
-            '<li>Aberturas em que você erra mais.</li>' +
-          '</ul>' +
-        '</section>' +
-      '</div>' +
       '<section class="card section-card">' +
-        '<div class="section-head"><div><h3>Aberturas</h3><p>Onde a abertura vira problema.</p></div>' + icon("book") + '</div>' +
-        '<div class="mini-empty">' +
-          '<span class="mini-icon">' + icon("book") + '</span>' +
-          '<div><strong>Ainda sem dados de abertura</strong><small>As linhas em que você mais erra vão aparecer aqui, com sugestões de estudo.</small></div>' +
+        '<div class="dash-loading"><span class="spinner"></span><span>Analisando seus padrões...</span></div>' +
+        '<div class="skeleton-stack">' +
+          '<span class="skeleton-line"></span><span class="skeleton-line is-short"></span>' +
+          '<span class="skeleton-line"></span><span class="skeleton-line is-short"></span>' +
         '</div>' +
       '</section>';
+  }
+
+  function melhoriasErrorView() {
+    return '' +
+      '<div class="alert alert-error dash-error">' + icon("alert") +
+        '<span>' + esc(state.patternsError || "Não consegui carregar seus padrões.") + '</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="refresh-melhorias">Tentar de novo</button>' +
+      '</div>';
+  }
+
+  function melhoriasEmptyView() {
+    return '' +
+      '<section class="card section-card">' +
+        '<div class="empty-block">' +
+          '<span class="empty-icon">' + icon("target") + '</span>' +
+          '<h3>Nenhum padrão ainda</h3>' +
+          '<p>Quando o Stockfish terminar de analisar, os erros aparecem aqui agrupados por tipo, com custo em win-probability, fases e aberturas.</p>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' + icon("sync", "ico-sm") + 'Sincronizar partidas</button>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function melhoriasSummary(patterns) {
+    var games = Number(state.patternsGames || (state.dashboard && state.dashboard.games) || 0);
+    var total = Number(state.patternsTotalCost || 0);
+    var cells = [
+      { label: "Padrões", value: String(patterns.length), hint: "tipos de erro" },
+      { label: "Custo total", value: total ? fmtNum(total, 1) + " wp" : "—", hint: "win-probability perdida" },
+      { label: "Partidas", value: String(games || "—"), hint: "analisadas" }
+    ];
+    if (state.patternSpotlight) {
+      cells.push({ label: "Garfo rei + torre", value: String(state.patternSpotlight.count), hint: "ocorrências" });
+    }
+    return '<div class="melhorias-summary">' + cells.map(function (cell) {
+      return '<div class="summary-cell"><span>' + esc(cell.label) + '</span><strong>' + esc(cell.value) + '</strong><small>' + esc(cell.hint) + '</small></div>';
+    }).join("") + '</div>';
+  }
+
+  function spotlightCard() {
+    var spot = state.patternSpotlight;
+    if (!spot) return "";
+    var sample = spot.example || null;
+    var exampleLine = sample && sample.played
+      ? '<span class="spotlight-move">Jogou <b>' + esc(sample.played) + '</b>' + (sample.best ? ' · melhor <b>' + esc(sample.best) + '</b>' : '') + '</span>'
+      : "";
+    return '' +
+      '<section class="card spotlight-card">' +
+        '<span class="spotlight-icon">♞</span>' +
+        '<div class="spotlight-body">' +
+          '<span class="eyebrow">Seu foco</span>' +
+          '<h3>' + esc(spot.label) + '</h3>' +
+          '<p>' + esc(spot.count) + ' ocorrências em ' + esc(spot.games) + ' partidas' +
+            (spot.top_opening ? ' · mais comum em ' + esc(spot.top_opening) : '') + '.</p>' +
+          exampleLine +
+        '</div>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="open-spotlight">Ver aula do garfo ' + icon("arrow", "ico-sm") + '</button>' +
+      '</section>';
+  }
+
+  function patternListSection() {
+    var patterns = state.patterns || [];
+    var active = activePatternItem();
+    var activeKey = active ? active.key : "";
+    var rows = patterns.map(function (pattern, index) {
+      var share = Math.max(3, Math.round(Number(pattern.share || 0) * 100));
+      var rating = pattern.delta_rating != null ? '+' + fmtNum(pattern.delta_rating, 1) : '';
+      return '' +
+        '<button type="button" class="pattern-row' + (pattern.key === activeKey ? ' is-active' : '') + '" data-action="select-pattern" data-key="' + esc(pattern.key) + '">' +
+          '<span class="pattern-rank">' + (index + 1) + '</span>' +
+          '<span class="pattern-main">' +
+            '<span class="pattern-title"><strong>' + esc(pattern.label) + '</strong>' +
+              (rating ? '<span class="pattern-rating">' + esc(rating) + '</span>' : '') + '</span>' +
+            '<small>' + esc(pattern.description || '') + '</small>' +
+            '<span class="pattern-bar"><span style="width:' + share + '%"></span></span>' +
+          '</span>' +
+          '<span class="pattern-cost"><strong>' + pctText(pattern.share) + '</strong><small>' + esc(pattern.count) + 'x</small></span>' +
+        '</button>';
+    }).join("");
+    return '' +
+      '<section class="card section-card pattern-list-card">' +
+        '<div class="section-head"><div><h3>Seus padrões</h3><p>Ordenados por custo em win-probability.</p></div>' + icon("target") + '</div>' +
+        '<div class="pattern-list">' + rows + '</div>' +
+      '</section>';
+  }
+
+  function patternDetailSection() {
+    var pattern = activePatternItem();
+    if (!pattern) return "";
+    var picked = patternExample(pattern);
+    var lesson = picked.lesson;
+    var share = pctText(pattern.share);
+    var rating = pattern.delta_rating != null ? '+' + fmtNum(pattern.delta_rating, 1) : '—';
+    var phase = topPhase(pattern.phases);
+    var clock = worstClock(pattern.clock);
+    var chips = severityChips(pattern.severity);
+    if (phase) chips += '<span class="chip">' + esc(phase) + '</span>';
+    if (clock) chips += '<span class="chip">' + esc(clock) + '</span>';
+    if (pattern.motifs && pattern.motifs.length) {
+      chips += '<span class="chip chip-focus">' + esc(pattern.motifs[0].count) + 'x ' + esc(pattern.motifs[0].label) + '</span>';
+    }
+
+    var metrics = '' +
+      '<div class="pattern-metrics">' +
+        '<div><strong>' + esc(pattern.count) + '</strong><small>ocorrências</small></div>' +
+        '<div><strong>' + esc(pattern.games) + '</strong><small>partidas</small></div>' +
+        '<div><strong>' + fmtNum(pattern.cost_wp, 2) + '</strong><small>wp perdidos</small></div>' +
+        '<div><strong>' + esc(rating) + '</strong><small>rating possível</small></div>' +
+      '</div>';
+
+    var lessonHtml = '';
+    if (lesson) {
+      var board = lesson.fen
+        ? focusBoard(lesson.fen, lesson.player_color, lesson.played_uci, lesson.best_uci, "Exemplo de " + pattern.label)
+        : '<div class="board-placeholder">' + icon("target") + '<span>Sem posição de exemplo.</span></div>';
+      var caption = lesson.played
+        ? "Jogado: " + lesson.played + (lesson.best ? " · melhor: " + lesson.best : "")
+        : "Exemplo do padrão";
+      var checklist = (lesson.checklist || []).map(function (item) {
+        return '<li>' + esc(item) + '</li>';
+      }).join("");
+      lessonHtml = '' +
+        '<div class="lesson-split">' +
+          '<div class="lesson-copy">' +
+            '<span class="eyebrow">O que aconteceu</span>' +
+            '<h4>' + esc(lesson.headline || pattern.label) + '</h4>' +
+            '<div class="move-pair">' +
+              '<span class="move-bad"><small>Jogou</small><b>' + esc(lesson.played || '—') + '</b></span>' +
+              '<span class="move-arrow">→</span>' +
+              '<span class="move-good"><small>Melhor</small><b>' + esc(lesson.best || '—') + '</b></span>' +
+            '</div>' +
+            '<p class="lesson-why">' + esc(lesson.why || '') + '</p>' +
+            (lesson.rule ? '<div class="rule-box"><span class="eyebrow">Regra</span><p>' + esc(lesson.rule) + '</p></div>' : '') +
+            (checklist ? '<ul class="lesson-checklist">' + checklist + '</ul>' : '') +
+          '</div>' +
+          '<figure class="lesson-board">' + board + '<figcaption>' + esc(caption) + '</figcaption></figure>' +
+        '</div>';
+    } else {
+      lessonHtml = '<div class="mini-empty"><span class="mini-icon">' + icon("target") + '</span>' +
+        '<div><strong>Sem exemplo visual para este padrão</strong><small>Os exemplos aparecem quando houver lances analisados neste tipo de erro.</small></div></div>';
+    }
+
+    var examples = (pattern.examples || []);
+    var exampleStrip = '';
+    if (examples.length > 1) {
+      exampleStrip = '<div class="example-strip"><span class="eyebrow">Exemplos</span><div class="example-buttons">' +
+        examples.map(function (example, index) {
+          var exLesson = example.lesson || example;
+          var label = (exLesson.played || 'Lance') + ' → ' + (exLesson.best || 'melhor');
+          if (example.opponent) label += ' · vs ' + example.opponent;
+          return '<button type="button" class="example-btn' + (index === picked.index ? ' is-active' : '') + '" data-action="select-example" data-index="' + index + '">' + esc(label) + '</button>';
+        }).join('') + '</div></div>';
+    }
+
+    var openings = (pattern.openings || []).slice(0, 4).map(function (item) {
+      return '<span class="chip">' + esc(item.opening) + ' · ' + esc(item.count) + '</span>';
+    }).join("");
+
+    return '' +
+      '<section class="card section-card pattern-detail" data-pattern-detail>' +
+        '<div class="pattern-detail-head">' +
+          '<div><span class="eyebrow">Aula do padrão</span><h3>' + esc(pattern.label) + '</h3>' +
+            '<p>' + esc(pattern.description || '') + '</p></div>' +
+          '<span class="pattern-share">' + share + '<small>do custo</small></span>' +
+        '</div>' +
+        metrics +
+        '<div class="pattern-badges">' + chips + '</div>' +
+        lessonHtml +
+        exampleStrip +
+        (openings ? '<div class="pattern-openings"><span class="eyebrow">Onde aparece</span><div>' + openings + '</div></div>' : '') +
+        '<div class="pattern-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="train-pattern" data-key="' + esc(pattern.key) + '">' + icon("dumbbell", "ico-sm") + 'Treinar este padrão</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="nav" data-view="revisao">Ver partidas</button>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function openingsSection() {
+    var openings = state.openings || [];
+    var games = Number(state.openingsGames || 0);
+    var totals = state.openingsTotals || {};
+    var colors = [
+      { id: "all", label: "Todas" },
+      { id: "white", label: "Brancas" },
+      { id: "black", label: "Negras" }
+    ];
+    var filter = '<div class="segmented" role="group" aria-label="Filtrar aberturas por cor">' +
+      colors.map(function (color) {
+        return '<button type="button" class="seg-btn' + (state.openingsColor === color.id ? ' is-on' : '') + '" data-action="filter-openings" data-color="' + color.id + '">' + color.label + '</button>';
+      }).join('') + '</div>';
+
+    var subtitle = "Onde a abertura vira problema.";
+    if (games) {
+      subtitle += " " + games + " partida(s)";
+      if (totals.win_rate != null) subtitle += " · " + pctText(totals.win_rate) + " de vitórias";
+      subtitle += ".";
+    }
+
+    var body;
+    if (state.openingsLoading) {
+      body = '<div class="dash-loading"><span class="spinner"></span><span>Carregando aberturas...</span></div>';
+    } else if (state.openingsError) {
+      body = '<div class="alert alert-error dash-error">' + icon("alert") +
+        '<span>' + esc(state.openingsError) + '</span>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="refresh-melhorias">Tentar de novo</button></div>';
+    } else if (!openings.length) {
+      body = '<div class="mini-empty"><span class="mini-icon">' + icon("book") + '</span>' +
+        '<div><strong>Ainda sem dados de abertura</strong><small>As linhas em que você mais erra vão aparecer aqui, com sugestões de estudo.</small></div></div>';
+    } else {
+      var rows = openings.map(function (item) {
+        var rate = Number(item.win_rate || 0);
+        var rateClass = rate >= 0.55 ? 'is-good' : (rate < 0.45 ? 'is-bad' : '');
+        var record = Number(item.wins || 0) + 'V · ' + Number(item.draws || 0) + 'E · ' + Number(item.losses || 0) + 'D';
+        var detail = item.top_tag_label || '—';
+        if (Number(item.knight_forks || 0) > 0) detail += ' · ' + item.knight_forks + ' garfo(s)';
+        return '' +
+          '<div class="opening-row">' +
+            '<span class="opening-name"><strong>' + esc(item.opening || 'Sem abertura') + '</strong>' +
+              '<small>' + esc(detail) + '</small>' +
+              (item.suggestion ? '<em>' + esc(item.suggestion) + '</em>' : '') +
+            '</span>' +
+            '<span class="opening-cell"><strong>' + esc(item.games) + '</strong><small>partidas</small></span>' +
+            '<span class="opening-cell"><strong class="' + rateClass + '">' + pctText(rate) + '</strong><small>' + esc(record) + '</small></span>' +
+            '<span class="opening-cell"><strong>' + fmtNum(item.errors_per_game, 1) + '</strong><small>erros/jogo</small></span>' +
+            '<span class="opening-cell"><strong>' + fmtNum(item.cost_wp, 1) + '</strong><small>wp</small></span>' +
+          '</div>';
+      }).join('');
+      body = '<div class="openings-table">' +
+        '<div class="openings-head"><span>Abertura</span><span>Partidas</span><span>Vitória</span><span>Erros/jogo</span><span>Custo</span></div>' +
+        rows + '</div>';
+    }
+
+    return '' +
+      '<section class="card section-card openings-card">' +
+        '<div class="section-head openings-head-row"><div><h3>Aberturas</h3><p>' + esc(subtitle) + '</p></div>' + filter + '</div>' +
+        body +
+      '</section>';
+  }
+
+  function viewMelhorias() {
+    var patterns = state.patterns || [];
+    var loading = (state.patternsLoading || state.patterns === null) && !patterns.length && !state.patternsError;
+    var error = state.patternsError && !patterns.length;
+    var body;
+    if (loading) {
+      body = melhoriasLoadingView();
+    } else if (error) {
+      body = melhoriasErrorView();
+    } else if (!patterns.length) {
+      body = melhoriasEmptyView();
+    } else {
+      body = melhoriasSummary(patterns) + spotlightCard() +
+        '<div class="two-col melhorias-col">' +
+          patternListSection() +
+          patternDetailSection() +
+        '</div>' +
+        openingsSection();
+    }
+    return '' +
+      pageHead("Padrões", "Melhorias", "O que mais custa pontos nas suas partidas, em ordem de prioridade.",
+        '<button type="button" class="btn btn-secondary" data-action="refresh-melhorias">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
+      demoBanner() +
+      body;
   }
 
   function viewRevisao() {
@@ -936,25 +1499,30 @@
 
   function mountWidgets() {
     if (!window.TMM_BOARD) return;
-    var host = appEl.querySelector("[data-focus-board]");
-    if (!host) return;
+    var hosts = appEl.querySelectorAll("[data-focus-board]");
+    for (var i = 0; i < hosts.length; i++) {
+      mountBoard(hosts[i]);
+    }
+  }
 
+  function mountBoard(host) {
     var fen = host.getAttribute("data-fen") || FALLBACK_FOCUS_FEN;
     var orientation = host.getAttribute("data-orientation") === "black" ? "black" : "white";
+    var label = host.getAttribute("data-label") || "Exemplo de garfo de cavalo: o cavalo pode dar xeque duplo";
     var board;
     try {
       board = window.TMM_BOARD.create(host, {
         fen: fen,
         orientation: orientation,
         interactive: false,
-        label: "Exemplo de garfo de cavalo: o cavalo pode dar xeque duplo"
+        label: label
       });
     } catch (error) {
       board = window.TMM_BOARD.create(host, {
         fen: FALLBACK_FOCUS_FEN,
         orientation: "black",
         interactive: false,
-        label: "Exemplo de garfo de cavalo: o cavalo pode dar xeque duplo"
+        label: label
       });
     }
 
@@ -963,7 +1531,6 @@
     var best = arrowFromUci(host.getAttribute("data-best"), "green");
     if (played) arrows.push(played);
     if (best) arrows.push(best);
-    if (!arrows.length) arrows.push({ from: "e5", to: "f3", color: "red" });
     board.setArrows(arrows);
     board.el.classList.add("is-mini");
   }
@@ -985,6 +1552,7 @@
     state.page = page;
     appEl.innerHTML = renderShell(page, VIEWS[page]());
     mountWidgets();
+    maybeLoadMelhorias(page);
   }
 
   /* ------------------------------------------------------------------------
@@ -1038,6 +1606,127 @@
       state.dashboardLoading = false;
     }
     render();
+  }
+
+  async function loadPatterns() {
+    if (state.patternsLoading) return;
+    state.patternsLoading = true;
+    state.patternsError = "";
+    render();
+    if (state.demo) {
+      var demo = demoPatternsPayload();
+      state.patterns = demo.patterns;
+      state.patternSpotlight = demo.spotlight;
+      state.patternsGames = demo.games;
+      state.patternsTotalCost = demo.total_cost;
+      ensureActivePattern();
+      state.patternsLoading = false;
+      render();
+      return;
+    }
+    try {
+      var data = await TMM_API.get("/api/patterns");
+      state.patterns = data.patterns || [];
+      state.patternSpotlight = data.spotlight || null;
+      state.patternsGames = Number(data.games || 0);
+      state.patternsTotalCost = Number(data.total_cost || 0);
+      ensureActivePattern();
+    } catch (error) {
+      state.patternsError = error.message || "Não consegui carregar seus padrões.";
+    } finally {
+      state.patternsLoading = false;
+    }
+    render();
+  }
+
+  async function loadOpenings(color) {
+    if (state.openingsLoading) return;
+    var filter = color || state.openingsColor || "all";
+    state.openingsColor = filter;
+    state.openingsLoading = true;
+    state.openingsError = "";
+    render();
+    if (state.demo) {
+      var demo = demoOpenings();
+      var filtered = filter === "all"
+        ? demo.openings
+        : demo.openings.filter(function (item) {
+            return item.colors && Number(item.colors[filter] || 0) > 0;
+          });
+      var games = 0;
+      var wins = 0;
+      filtered.forEach(function (item) {
+        games += Number(item.games || 0);
+        wins += Number(item.wins || 0);
+      });
+      state.openings = filtered;
+      state.openingsGames = games;
+      state.openingsTotals = { wins: wins, win_rate: games ? wins / games : 0 };
+      state.openingsLoading = false;
+      render();
+      return;
+    }
+    try {
+      var url = "/api/openings" + (filter === "all" ? "" : "?color=" + encodeURIComponent(filter));
+      var data = await TMM_API.get(url);
+      state.openings = data.openings || [];
+      state.openingsGames = Number(data.games || 0);
+      state.openingsTotals = data.totals || {};
+    } catch (error) {
+      state.openingsError = error.message || "Não consegui carregar suas aberturas.";
+    } finally {
+      state.openingsLoading = false;
+    }
+    render();
+  }
+
+  function invalidateMelhorias() {
+    state.patterns = null;
+    state.patternSpotlight = null;
+    state.patternsGames = 0;
+    state.patternsTotalCost = 0;
+    state.patternsError = "";
+    state.openings = null;
+    state.openingsGames = 0;
+    state.openingsTotals = {};
+    state.openingsError = "";
+    state.activePattern = "";
+    state.activeExample = 0;
+  }
+
+  function maybeLoadMelhorias(page) {
+    if (page !== "melhorias" || !state.profile) return;
+    if (state.patterns === null && !state.patternsLoading && !state.patternsError) {
+      window.setTimeout(loadPatterns, 0);
+    }
+    if (state.openings === null && !state.openingsLoading && !state.openingsError) {
+      window.setTimeout(loadOpenings, 0);
+    }
+  }
+
+  function spotlightPatternKey() {
+    var spot = state.patternSpotlight;
+    var list = state.patterns || [];
+    if (spot) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].key === spot.key) return list[i].key;
+        var motifs = list[i].motifs || [];
+        for (var m = 0; m < motifs.length; m++) {
+          if (motifs[m].key === spot.key) return list[i].key;
+        }
+      }
+    }
+    for (var j = 0; j < list.length; j++) {
+      if (list[j].key === "fork_allowed") return list[j].key;
+    }
+    return list.length ? list[0].key : "";
+  }
+
+  function focusPatternDetail() {
+    window.setTimeout(function () {
+      var el = appEl.querySelector("[data-pattern-detail]");
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
   }
 
   function setConnectBusy(busy) {
@@ -1095,6 +1784,7 @@
       await TMM_API.post("/api/connect", { username: username, offline: !!offline });
       await refresh();
       await fetchDashboard();
+      invalidateMelhorias();
       state.dashboardStale = false;
       setRoute("inicio");
       toast(offline
@@ -1142,6 +1832,7 @@
           pollSync(attempt + 1);
         } else if (state.dashboardStale) {
           state.dashboardStale = false;
+          invalidateMelhorias();
           await fetchDashboard();
           render();
         }
@@ -1159,6 +1850,7 @@
       writeLocal(DEMO_KEY, null);
       state.profile = null;
       state.dashboard = null;
+      invalidateMelhorias();
       state.booted = true;
       render();
       toast("Conta de demonstração desconectada.");
@@ -1170,6 +1862,7 @@
       state.dashboard = null;
       state.dashboardError = "";
       state.dashboardStale = false;
+      invalidateMelhorias();
       render();
       toast("Conta desconectada.");
     } catch (error) {
@@ -1239,6 +1932,53 @@
     if (action === "refresh-dashboard") {
       event.preventDefault();
       reloadDashboard();
+      return;
+    }
+    if (action === "refresh-melhorias") {
+      event.preventDefault();
+      invalidateMelhorias();
+      toast("Atualizando padrões e aberturas...");
+      loadPatterns();
+      loadOpenings();
+      return;
+    }
+    if (action === "select-pattern") {
+      event.preventDefault();
+      state.activePattern = el.getAttribute("data-key") || "";
+      state.activeExample = 0;
+      render();
+      focusPatternDetail();
+      return;
+    }
+    if (action === "select-example") {
+      event.preventDefault();
+      state.activeExample = Number(el.getAttribute("data-index") || 0);
+      render();
+      return;
+    }
+    if (action === "filter-openings") {
+      event.preventDefault();
+      loadOpenings(el.getAttribute("data-color") || "all");
+      return;
+    }
+    if (action === "open-spotlight") {
+      event.preventDefault();
+      var spotlightKey = spotlightPatternKey();
+      if (spotlightKey) {
+        state.activePattern = spotlightKey;
+        state.activeExample = 0;
+        render();
+        focusPatternDetail();
+      } else {
+        toast("Os exemplos do garfo aparecem quando houver partidas analisadas.");
+      }
+      return;
+    }
+    if (action === "train-pattern") {
+      event.preventDefault();
+      state.activePattern = el.getAttribute("data-key") || state.activePattern;
+      setRoute("treino");
+      toast("O treino guiado deste padrão chega no Sprint 6.");
       return;
     }
     if (action === "open-game") {

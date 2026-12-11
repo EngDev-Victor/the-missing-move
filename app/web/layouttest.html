@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>TMM · teste de layout</title>
+  <style>
+    html, body { margin: 0; background: #14130f; color: #f2f0ea; font-family: "Segoe UI", system-ui, sans-serif; }
+    header {
+      position: sticky; top: 0; z-index: 2;
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px; border-bottom: 1px solid #3d3b37; background: #1e1d1a;
+    }
+    header strong { margin-right: 8px; font-size: 13px; color: #95c95a; }
+    header button {
+      padding: 5px 11px; border: 1px solid #3d3b37; border-radius: 999px;
+      background: #2b2a27; color: #cfcbc2; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    header button.is-on { border-color: #81b64c; background: #81b64c; color: #1d2a10; }
+    #stage { padding: 14px; }
+    iframe { display: block; width: 1000px; height: 900px; border: 1px solid #3d3b37; border-radius: 8px; background: #1e1d1a; }
+    small { color: #7f7b73; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>TMM · teste de layout</strong>
+    <button type="button" data-w="1000">1000</button>
+    <button type="button" data-w="760">760</button>
+    <button type="button" data-w="600">600</button>
+    <button type="button" data-w="360">360</button>
+    <small>largura do app</small>
+  </header>
+  <div id="stage">
+    <iframe id="frame" src="index.html?demo" title="The Missing Move"></iframe>
+  </div>
+  <script>
+    (function () {
+      var frame = document.getElementById("frame");
+      var buttons = document.querySelectorAll("[data-w]");
+      function setWidth(width) {
+        frame.style.width = width + "px";
+        for (var i = 0; i < buttons.length; i++) {
+          buttons[i].classList.toggle("is-on", buttons[i].getAttribute("data-w") === String(width));
+        }
+      }
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].addEventListener("click", function () {
+          setWidth(this.getAttribute("data-w"));
+        });
+      }
+      setWidth(1000);
+    })();
+  </script>
+</body>
+</html>

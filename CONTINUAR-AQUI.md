@@ -90,9 +90,31 @@ O login é só o username público; existe fallback de importar PGN.
   sem erro de console e sem overflow horizontal. Navegação pelas 5 telas ok.
 - Versão do app atualizada para `0.3.0`.
 
+### Sprint 4 concluída — Melhorias + Aberturas
+- `app/web/js/app.js` busca `/api/patterns` e `/api/openings?color=` sob
+  demanda ao abrir Melhorias e invalida o cache depois de sync/conectar.
+- Resumo no topo: número de padrões, custo total em wp, partidas analisadas
+  e ocorrências do garfo rei + torre.
+- Card de foco (spotlight) do garfo, com o exemplo real e botão “Ver aula”.
+- Lista de padrões ordenada por custo (garfo, peça pendurada, troca ruim,
+  mate perdido, pressão de tempo), com barra de participação e ocorrências.
+- Aula do padrão selecionado: métricas, gravidade, fase, relógio, exemplo
+  jogado × melhor, por quê, regra, checklist e mini tabuleiro com setas.
+- Vários exemplos por padrão com seletor; aberturas onde o padrão aparece.
+- Aberturas com filtro Todas/Brancas/Negras (busca no backend por cor),
+  vitórias/empates/derrotas, erros por jogo, custo em wp, garfos e sugestão.
+- Estados de carregamento (skeleton), erro com “Tentar de novo” e vazio.
+- Ações: selecionar padrão, trocar exemplo, atualizar, filtrar aberturas,
+  abrir aula do garfo e treinar padrão (leva para Treino, Sprint 6).
+- `app/web/layouttest.html` — teste local de layout em 1000/760/600/360px.
+- Validado em demo: 5 padrões, 2 exemplos no garfo, 64 casas por tabuleiro,
+  filtro brancas 4 / negras 3 aberturas, sem overflow em 1000, 600 e 360px,
+  sem erro de console.
+- Versão do app atualizada para `0.4.0`.
+
 ### O que FALTA (próximos sprints)
 1. ~~**Sprint 3 — Início** com dados reais do `/api/*`~~ (concluído).
-2. **Sprint 4 — Melhorias + Aberturas** com padrões, aulas e linhas.
+2. ~~**Sprint 4 — Melhorias + Aberturas**~~ (concluído).
 3. **Sprint 5 — Revisão** com tabuleiro, lista de lances, gráfico de eval
    e salto para erros; usar o `?game=<id>` já gerado pelo Início.
 4. **Sprint 6 — Treino** com repetição espaçada e resposta por lance.
@@ -134,6 +156,8 @@ Para testar sem interface:
 
 ## Como validar rápido (sem shell)
 
+- `boardtest.html` / `app/web/layouttest.html` validam tabuleiro e larguras
+  (1000, 760, 600 e 360px) sem backend.
 - `devtest.html` compila todos os `.py` e tenta rodar o fluxo. Ele para no
   `import sqlite3` por causa do Pyodide. Use-o só como compilador.
 - `e2e.html` valida o pipeline antigo (classificador, avaliação, relatório)
@@ -169,6 +193,7 @@ app/
   web/                        frontend do app
     index.html                shell do app
     styles.css                tema Chess.com
+    layouttest.html           teste local de layout responsivo
     css/board.css             estilo do tabuleiro
     js/board.js               tabuleiro reutilizável (Sprint 2)
     js/api.js                 cliente HTTP
