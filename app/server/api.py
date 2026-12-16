@@ -76,7 +76,7 @@ def create_app() -> FastAPI:
     @app.get("/api/state")
     def state():
         profile = db.profile()
-        counts = db.counts()
+        counts = db.counts("all")
         return {
             "profile": profile,
             "counts": counts,
@@ -188,8 +188,8 @@ def create_app() -> FastAPI:
     # Telas
     # ------------------------------------------------------------------
     @app.get("/api/dashboard")
-    def dashboard():
-        return aggregate.dashboard_payload()
+    def dashboard(period: str | None = None):
+        return aggregate.dashboard_payload(period)
 
     @app.get("/api/games")
     def games(
@@ -198,19 +198,28 @@ def create_app() -> FastAPI:
         color: str | None = None,
         opening: str | None = None,
         tag: str | None = None,
+        period: str | None = None,
         limit: int = 40,
         offset: int = 0,
     ):
-        rows, total = db.query_games(
+        rows, total, period_meta = db.query_games(
             status=status,
             result=result,
             color=color,
             opening=opening,
             tag=tag,
+            period=period,
             limit=limit,
             offset=offset,
         )
-        return {"games": rows, "total": total, "limit": limit, "offset": offset}
+        return {
+            "games": rows,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "period": period_meta.get("period"),
+            "period_label": period_meta.get("label"),
+        }
 
     @app.get("/api/games/{game_id}")
     def game_detail(game_id: int):
@@ -220,23 +229,23 @@ def create_app() -> FastAPI:
         return payload
 
     @app.get("/api/patterns")
-    def patterns():
-        return aggregate.patterns_payload()
+    def patterns(period: str | None = None):
+        return aggregate.patterns_payload(period)
 
     @app.get("/api/patterns/{key:path}")
-    def pattern_detail(key: str):
-        payload = aggregate.pattern_detail(key)
+    def pattern_detail(key: str, period: str | None = None):
+        payload = aggregate.pattern_detail(key, period)
         if payload is None:
             raise _error("Padrão não encontrado.", 404)
         return payload
 
     @app.get("/api/openings")
-    def openings(color: str | None = None):
-        return aggregate.openings_payload(color)
+    def openings(color: str | None = None, period: str | None = None):
+        return aggregate.openings_payload(color, period)
 
     @app.get("/api/progress")
-    def progress():
-        return aggregate.progress_payload()
+    def progress(period: str | None = None):
+        return aggregate.progress_payload(period)
 
     @app.get("/api/events")
     def events(
@@ -255,17 +264,18 @@ def create_app() -> FastAPI:
         limit: int = 20,
         tag: str | None = None,
         motif: str | None = None,
+        period: str | None = None,
     ):
-        return aggregate.drills_payload(limit=limit, tag=tag, motif=motif)
+        return aggregate.drills_payload(limit=limit, tag=tag, motif=motif, period=period)
 
     @app.get("/api/drills/stats")
-    def drill_stats():
-        return aggregate._drill_stats()
+    def drill_stats(period: str | None = None):
+        return aggregate._drill_stats(period)
 
     @app.post("/api/drills/{drill_id}/answer")
-    def drill_answer(drill_id: int, body: AnswerBody):
+    def drill_answer(drill_id: int, body: AnswerBody, period: str | None = None):
         try:
-            payload = aggregate.answer_drill(drill_id, body.uci)
+            payload = aggregate.answer_drill(drill_id, body.uci, period)
         except ValueError as exc:
             raise _error(str(exc)) from exc
         if payload is None:

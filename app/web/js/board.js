@@ -248,7 +248,12 @@
       }
       clearSelection();
       if (state.moveCb) {
-        state.moveCb({ from: from, to: to, promotion: state.promotion });
+        try {
+          state.moveCb({ from: from, to: to, promotion: state.promotion });
+        } catch (err) {
+          // evita quebrar a UI por callback externo
+          console.error("onMove callback error", err);
+        }
       }
     }
 
@@ -282,31 +287,33 @@
 
       if (state.selected && square !== state.selected) {
         var target = state.pieces[square];
-        if (target && target.color === state.turn) {
-          select(square);
+        if (!target || target.color !== state.turn) {
+          emitMove(square);
+          event.preventDefault();
           return;
         }
-        emitMove(square);
-        event.preventDefault();
-        return;
+        // clicou em outra peça própria: troca seleção e permite arrastar
+        select(square);
+      } else {
+        var piece = state.pieces[square];
+        if (!piece || piece.color !== state.turn) {
+          clearSelection();
+          return;
+        }
+        if (state.selected === square) {
+          clearSelection();
+          return;
+        }
+        select(square);
       }
 
-      var piece = state.pieces[square];
-      if (!piece || piece.color !== state.turn) {
-        clearSelection();
-        return;
-      }
-      if (state.selected === square) {
-        clearSelection();
-        return;
-      }
-
-      select(square);
+      var selectedPiece = state.pieces[square];
+      if (!selectedPiece || selectedPiece.color !== state.turn) return;
       var rect = node.getBoundingClientRect();
       state.drag = {
         from: square,
         node: node,
-        piece: piece,
+        piece: selectedPiece,
         startX: event.clientX,
         startY: event.clientY,
         size: rect.width,

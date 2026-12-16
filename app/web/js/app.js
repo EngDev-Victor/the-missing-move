@@ -25,6 +25,72 @@
   }
   var PIECES = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 
+  var PERIOD_OPTIONS = [
+    { key: "last", label: "Última partida" },
+    { key: "month", label: "Este mês" },
+    { key: "30d", label: "Últimos 30 dias" },
+    { key: "3m", label: "Últimos 3 meses" },
+    { key: "6m", label: "Últimos 6 meses" },
+    { key: "12m", label: "Últimos 12 meses" },
+    { key: "all", label: "Todo o período" }
+  ];
+  var PERIOD_KEY = "tmm.period";
+  function loadPeriod() {
+    try {
+      var v = localStorage.getItem(PERIOD_KEY) || "3m";
+      for (var i = 0; i < PERIOD_OPTIONS.length; i++) if (PERIOD_OPTIONS[i].key === v) return v;
+    } catch (err) {}
+    return "3m";
+  }
+
+  function savePeriod(value) {
+    try { localStorage.setItem(PERIOD_KEY, value); } catch (err) {}
+  }
+
+  function periodLabel(value) {
+    var key = value || state.period || "3m";
+    for (var i = 0; i < PERIOD_OPTIONS.length; i++) {
+      if (PERIOD_OPTIONS[i].key === key) return PERIOD_OPTIONS[i].label;
+    }
+    return "Últimos 3 meses";
+  }
+
+  function withPeriod(path, extra) {
+    var sep = path.indexOf("?") === -1 ? "?" : "&";
+    var out = path + sep + "period=" + encodeURIComponent(state.period || "3m");
+    if (extra && typeof extra === "object") {
+      for (var k in extra) {
+        if (!Object.prototype.hasOwnProperty.call(extra, k)) continue;
+        var v = extra[k];
+        if (v === undefined || v === null || v === "") continue;
+        out += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(v);
+      }
+    }
+    return out;
+  }
+
+  function periodBasis(meta) {
+    var d = meta || state.dashboard || {};
+    var label = d.period_label || periodLabel(d.period || state.period);
+    var games = Number(d.games_in_period != null ? d.games_in_period : (d.games || ((d.counts && d.counts.done) || 0)) || 0);
+    var from = fmtDate(d.date_from || "");
+    var to = fmtDate(d.date_to || "");
+    if ((d.period || state.period) === "last") {
+      return "Baseado na última partida importada/analisada" + (games ? " (bullet)." : ".");
+    }
+    var range = (from && to && from !== "—" && to !== "—") ? (" de " + from + " a " + to) : "";
+    return "Baseado em " + games + " " + plural(games, "partida analisada", "partidas analisadas") + range + " · " + label.toLowerCase() + ".";
+  }
+
+  function invalidatePeriodData() {
+    state.dashboard = null;
+    state.dashboardError = "";
+    state.dashboardLoading = false;
+    invalidateMelhorias();
+    invalidateReview();
+    invalidateDrills();
+  }
+
   var state = {
     booted: false,
     demo: IS_DEMO,
@@ -36,6 +102,7 @@
     analysis: {},
     version: "0.8.0",
     page: "inicio",
+    period: loadPeriod(),
     error: "",
     pendingOffline: "",
     dashboard: null,
@@ -1142,25 +1209,27 @@
         '</section>' +
         '<section class="connect-main">' +
           '<div class="connect-card">' +
+            '<div class="connect-mobile-brand"><span class="brand-mark">♞</span><span class="connect-mobile-name">The Missing Move</span></div>' +
             '<div class="connect-logo">♞</div>' +
             '<span class="eyebrow">Bem-vindo</span>' +
             '<h2>Entrar</h2>' +
-            '<p>Digite a senha de acesso e seu usuário do Chess.com.</p>' +
-            '<form data-web-login-form novalidate>' +
+            '<p class="connect-sub">Digite a senha de acesso e seu usuário do Chess.com para continuar.</p>' +
+            '<form data-web-login-form novalidate class="connect-form">' +
               '<label class="field">' +
                 '<span>Senha</span>' +
                 '<div class="input-wrap"><span class="at">🔒</span>' +
                   '<input id="web-password" name="password" type="password" autocomplete="current-password" placeholder="Senha de acesso" aria-label="Senha">' +
                 '</div>' +
               '</label>' +
-              '<label class="field" style="margin-top:14px;">' +
+              '<label class="field">' +
                 '<span>Usuário do Chess.com</span>' +
                 '<div class="input-wrap"><span class="at">@</span>' +
                   '<input id="web-username" name="username" type="text" autocomplete="username" spellcheck="false" placeholder="ex.: Rakerls" aria-label="Usuário do Chess.com">' +
                 '</div>' +
+                '<small class="field-hint">Use o mesmo nome que aparece no seu perfil do Chess.com.</small>' +
               '</label>' +
-              '<div class="connect-error" data-connect-error></div>' +
-              '<button type="submit" class="btn btn-primary btn-block btn-lg">' +
+              '<div class="connect-error" data-connect-error aria-live="polite"></div>' +
+              '<button type="submit" class="btn btn-primary btn-block btn-lg" data-connect-btn>' +
                 '<span class="pawn">♟</span> Entrar' +
               '</button>' +
             '</form>' +
@@ -1196,25 +1265,27 @@
         '</section>' +
         '<section class="connect-main">' +
           '<div class="connect-card">' +
+            '<div class="connect-mobile-brand"><span class="brand-mark">♞</span><span class="connect-mobile-name">The Missing Move</span></div>' +
             '<div class="connect-logo">♞</div>' +
             '<span class="eyebrow">Conta</span>' +
             '<h2>Conectar Chess.com</h2>' +
-            '<p>Use seu usuário público. Sem senha do Chess.com.</p>' +
-            '<form data-connect-form novalidate>' +
+            '<p class="connect-sub">Use seu usuário público. Sem senha do Chess.com.</p>' +
+            '<form data-connect-form novalidate class="connect-form">' +
               '<label class="field">' +
                 '<span>Usuário do Chess.com</span>' +
                 '<div class="input-wrap"><span class="at">@</span>' +
                   '<input id="username" name="username" type="text" autocomplete="username" spellcheck="false" placeholder="ex.: Rakerls" aria-label="Usuário do Chess.com" value="' + username + '">' +
                 '</div>' +
+                '<small class="field-hint">Se a sincronização falhar por CORS, você ainda pode importar PGN depois.</small>' +
               '</label>' +
-              '<div class="connect-error" data-connect-error></div>' +
+              '<div class="connect-error" data-connect-error aria-live="polite"></div>' +
               '<button type="submit" class="btn btn-primary btn-block btn-lg" data-connect-btn>' +
                 '<span class="pawn">♟</span> Continuar' +
               '</button>' +
             '</form>' +
             '<div class="connect-divider"><span>ou</span></div>' +
             '<button type="button" class="btn btn-secondary btn-block" data-action="connect-offline">Usar sem sincronizar</button>' +
-            '<p class="fineprint">No modo web, a análise roda no seu dispositivo. Se a sync falhar por CORS, use Importar PGN.</p>' +
+            '<p class="fineprint">No modo web, a análise roda no seu dispositivo.</p>' +
             '<button type="button" class="link-btn" data-action="web-logout">Sair</button>' +
           '</div>' +
           '<p class="connect-foot">Nada é enviado para servidores nossos. Os dados ficam neste navegador.</p>' +
@@ -1241,31 +1312,33 @@
             '<p>O Stockfish analisa suas partidas, mostra a posição real de cada erro e transforma o erro em treino. Sem planilha, sem teoria solta.</p>' +
             '<ul class="feature-list">' +
               '<li>' + icon("check") + 'Veja o que você jogou, o que era melhor e por quê.</li>' +
-              '<li>' + icon("check") + 'Entenda o garfo de cavalo que mais aparece nas suas partidas.</li>' +
+              '<li>' + icon("check") + 'Entenda os padrões que mais custam pontos.</li>' +
               '<li>' + icon("check") + 'Treine as posições erradas até elas deixarem de ser erro.</li>' +
             '</ul>' +
           '</div>' +
           '<div class="deco-board">' + decorBoard() + '</div>' +
           '<div class="board-badge">' +
             '<span class="badge-knight">♞</span>' +
-            '<div><strong>Garfo de cavalo</strong><small>rei + torre</small></div>' +
+            '<div><strong>Treino pelo seu erro real</strong><small>posição da sua partida</small></div>' +
           '</div>' +
           '<p class="connect-note">Feito para bullet 1+0 · roda no seu PC</p>' +
         '</section>' +
         '<section class="connect-main">' +
           '<div class="connect-card">' +
+            '<div class="connect-mobile-brand"><span class="brand-mark">♞</span><span class="connect-mobile-name">The Missing Move</span></div>' +
             '<div class="connect-logo">♞</div>' +
             '<span class="eyebrow">Bem-vindo</span>' +
             '<h2>Entrar com Chess.com</h2>' +
-            '<p>Use seu usuário público. Sem senha, sem cadastro.</p>' +
-            '<form data-connect-form novalidate>' +
+            '<p class="connect-sub">Use seu usuário público. Sem senha, sem cadastro.</p>' +
+            '<form data-connect-form novalidate class="connect-form">' +
               '<label class="field">' +
                 '<span>Usuário do Chess.com</span>' +
                 '<div class="input-wrap"><span class="at">@</span>' +
                   '<input id="username" name="username" type="text" autocomplete="username" spellcheck="false" placeholder="ex.: Rakerls" aria-label="Usuário do Chess.com">' +
                 '</div>' +
+                '<small class="field-hint">Exemplo: o nome que aparece na URL do seu perfil.</small>' +
               '</label>' +
-              '<div class="connect-error" data-connect-error>' + bootError + '</div>' +
+              '<div class="connect-error" data-connect-error aria-live="polite">' + bootError + '</div>' +
               '<button type="submit" class="btn btn-primary btn-block btn-lg" data-connect-btn>' +
                 '<span class="pawn">♟</span> Entrar com Chess.com' +
               '</button>' +
@@ -1312,6 +1385,17 @@
       '</aside>';
   }
 
+  function renderPeriodSelect() {
+    var options = PERIOD_OPTIONS.map(function (opt) {
+      return '<option value="' + esc(opt.key) + '"' + (state.period === opt.key ? " selected" : "") + ">" + esc(opt.label) + "</option>";
+    }).join("");
+    return '' +
+      '<label class="period-picker" title="Período analisado">' +
+        '<span class="period-label">Período</span>' +
+        '<select class="period-select" data-action="set-period">' + options + "</select>" +
+      "</label>";
+  }
+
   function renderTopbar(page) {
     return '' +
       '<header class="topbar">' +
@@ -1320,6 +1404,7 @@
           '<h1>' + esc(pageTitle(page)) + '</h1>' +
         '</div>' +
         '<div class="topbar-actions">' +
+          renderPeriodSelect() +
           (state.demo ? '<span class="chip chip-demo">Demonstração</span>' : "") +
           '<span class="sync-chip" data-sync-chip><span class="dot ' + syncDotClass() + '"></span>' + esc(syncLabel()) + '</span>' +
           '<button type="button" class="btn btn-primary btn-sm" data-action="sync">' +
@@ -1409,10 +1494,9 @@
 
     var lesson = (spotlight && spotlight.example) || pattern.lesson || null;
     var title = pattern.label || "Seu foco do dia";
+    var severeFocus = pattern.severity_focus === "blunder" ? "capivaradas" : (pattern.severity_focus === "mistake" ? "erros" : "erros");
     var description = pattern.description || (
-      String(pattern.key || "").indexOf("motif:knight_fork") === 0
-        ? "O cavalo salta, dá xeque e ataca uma peça valiosa ao mesmo tempo."
-        : "O padrão que mais custa pontos nas suas partidas."
+      "É o que mais custou pontos neste período. Priorize " + severeFocus + " antes dos erros menores."
     );
     var stats = [];
     if (pattern.count != null) stats.push('<span class="focus-stat"><b>' + esc(pattern.count) + '</b> ocorrências</span>');
@@ -1439,6 +1523,7 @@
           '<span class="eyebrow">Foco recomendado</span>' +
           '<h3>' + esc(title) + '</h3>' +
           '<p>' + esc(description) + '</p>' +
+          '<p class="muted" style="margin-top:-2px">Sinal &gt; volume: este é o padrão com maior impacto no período.</p>' +
           '<div class="focus-stats">' + stats.join("") + '</div>' +
           example +
           '<button type="button" class="btn btn-ghost" data-action="nav" data-view="melhorias">Ver aulas ' + icon("arrow", "ico-sm") + '</button>' +
@@ -1524,8 +1609,8 @@
     var name = firstName((state.profile || {}).username);
 
     var subtitle = "Seu plano de melhoria para bullet, baseado nas suas próprias partidas.";
-    if (d && !d.empty && d.date_from && d.date_to) {
-      subtitle = games + " partidas analisadas · " + fmtDate(d.date_from) + " a " + fmtDate(d.date_to) + " · bullet 1+0.";
+    if (d && !d.empty) {
+      subtitle = periodBasis(d);
     }
 
     var tmm = d && d.tmm != null ? Number(d.tmm).toFixed(1) : "—";
@@ -1699,7 +1784,7 @@
             (spot.top_opening ? ' · mais comum em ' + esc(spot.top_opening) : '') + '.</p>' +
           exampleLine +
         '</div>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-action="open-spotlight">Ver aula do garfo ' + icon("arrow", "ico-sm") + '</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="open-spotlight">Ver aula deste padrão ' + icon("arrow", "ico-sm") + '</button>' +
       '</section>';
   }
 
@@ -1902,7 +1987,7 @@
         openingsSection();
     }
     return '' +
-      pageHead("Padrões", "Melhorias", "O que mais custa pontos nas suas partidas, em ordem de prioridade.",
+      pageHead("Padrões", "Melhorias", periodBasis(state.dashboard || { period: state.period, games_in_period: state.patternsGames || 0 }) + " Prioridade por custo (não por volume).",
         '<button type="button" class="btn btn-secondary" data-action="refresh-melhorias">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
       demoBanner() +
       body;
@@ -1936,10 +2021,17 @@
 
     var items = games.map(function (g) {
       var selected = Number(state.reviewSelectedId) === Number(g.id);
-      var errCount = Number(g.error_count != null ? g.error_count : ((g.blunders || 0) + (g.mistakes || 0)));
+      var blunders = Number(g.blunders || 0);
+      var mistakes = Number(g.mistakes || 0);
+      var inaccuracies = Number(g.inaccuracies || 0);
+      var errCount = Number(g.error_count != null ? g.error_count : (blunders + mistakes));
       var meta = fmtDate(g.date) + " · " + colorLabel(g.player_color);
       var sub = (g.opening || "Abertura desconhecida");
-      var right = g.status === "done" ? (g.tmm != null ? ("TMM " + Number(g.tmm).toFixed(0)) : (errCount + " erros")) : "";
+      var right = g.status === "done"
+        ? ((blunders + mistakes) > 0
+            ? (blunders + " cap. · " + mistakes + " erros" + (inaccuracies ? " · " + inaccuracies + " imprec." : ""))
+            : (inaccuracies > 0 ? (inaccuracies + " imprecisões") : "sem erros marcados"))
+        : "";
       return '' +
         '<button type="button" class="review-game-item' + (selected ? ' is-selected' : '') + '" data-action="review-select" data-game-id="' + esc(g.id) + '">' +
           '<div class="review-game-main">' +
@@ -1951,7 +2043,11 @@
             '<div class="review-game-meta">' + esc(meta) + (right ? ' · <span class="muted">' + esc(right) + '</span>' : '') + '</div>' +
           '</div>' +
           '<div class="review-game-side">' +
-            (g.status !== "done" ? reviewStatusBadge(g) : (errCount > 0 ? '<span class="err-count">' + errCount + '</span>' : '<span class="ok-count">✓</span>')) +
+            (g.status !== "done"
+              ? reviewStatusBadge(g)
+              : ((blunders + mistakes) > 0
+                  ? '<span class="err-count" title="Capivaradas + erros">' + (blunders + mistakes) + '</span>'
+                  : (inaccuracies > 0 ? '<span class="pill pill-muted" title="Só imprecisões">' + inaccuracies + '</span>' : '<span class="ok-count">✓</span>'))) +
           '</div>' +
         '</button>';
     }).join("");
@@ -2080,7 +2176,9 @@
       var b = row.black;
       var wEv = w ? eventsByPly[String(w.ply)] : null;
       var bEv = b ? eventsByPly[String(b.ply)] : null;
-      if (filter === "errors" && !wEv && !bEv) continue;
+      var hasSevere = !!((wEv && (wEv.severity === "blunder" || wEv.severity === "mistake")) || (bEv && (bEv.severity === "blunder" || bEv.severity === "mistake")));
+      // "all" mostra todos os lances; "errors" foca em capivaradas/erros (maior impacto)
+      if (filter === "errors" && !hasSevere) continue;
       rows.push('<div class="move-row"><span class="move-num">' + esc(row.number) + '.</span>' + renderMovePill(w, wEv, currentPly) + renderMovePill(b, bEv, currentPly) + '</div>');
     }
     if (!rows.length) return '<div class="empty-block small"><p>Nenhum erro neste filtro.</p><button type="button" class="btn btn-secondary btn-sm" data-action="review-filter" data-filter="all">Mostrar todos</button></div>';
@@ -2142,15 +2240,24 @@
     var mv = currentReviewMove(payload);
     var game = (payload && payload.game) || {};
     var orientation = game.player_color === "black" ? "black" : "white";
-    var fen = (mv && (mv.fen_after || mv.fen_before)) || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     var uci = (mv && mv.uci) || "";
-    var from = uci ? String(uci).slice(0, 2) : "";
-    var to = uci ? String(uci).slice(2, 4) : "";
+    var from = uci ? String(uci).slice(0, 2).toLowerCase() : "";
+    var to = uci ? String(uci).slice(2, 4).toLowerCase() : "";
     var ev = mv ? findEventForPly(payload, mv.ply) : null;
     var playedUci = (ev && (ev.played_uci || ev.uci)) || (ev ? uci : "");
     var bestUci = (ev && ev.best_uci) || (mv && mv.best_uci && ev ? mv.best_uci : "");
-    // Para lances sem erro, não mostrar setas; para erro mostrar jogado (vermelho) e melhor (verde)
-    if (!ev) { playedUci = ""; bestUci = ""; }
+
+    // Em lance com erro: mostra posição ANTES do lance para as setas (jogado/melhor) fazerem sentido.
+    // Em lance normal: mostra posição DEPOIS do lance com destaque do último lance.
+    var fen;
+    if (ev) {
+      fen = (mv && (mv.fen_before || mv.fen_after)) || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+      // evita confundir: a seta vermelha já indica o lance jogado
+    } else {
+      fen = (mv && (mv.fen_after || mv.fen_before)) || "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+      playedUci = "";
+      bestUci = "";
+    }
     return '<div class="review-board-wrap"><div class="review-board" data-review-board="1" data-fen="' + esc(fen) + '" data-orientation="' + esc(orientation) + '" data-last-from="' + esc(from) + '" data-last-to="' + esc(to) + '" data-played-uci="' + esc(playedUci) + '" data-best-uci="' + esc(bestUci) + '"></div></div>';
   }
 
@@ -2190,8 +2297,8 @@
         '</div>' +
         '<div class="review-nav-mid"><span class="muted">' + (mv ? ("Lance " + esc(mv.move_number || "?") + (mv.mover === "white" ? "." : "...") + " · " + esc(mv.san || mv.uci || "")) : "—") + '</span></div>' +
         '<div class="review-nav-right">' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-action="review-prev-error">Erro anterior</button>' +
-          '<button type="button" class="btn btn-primary btn-sm" data-action="review-next-error">Próximo erro</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="review-prev-error">Erro grave anterior</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="review-next-error">Próximo erro grave</button>' +
         '</div>' +
       '</div>';
 
@@ -2217,7 +2324,7 @@
         '<div class="moves-filter-left"><h3>Lances</h3><span class="muted">' + esc(moves.length) + ' lances</span></div>' +
         '<div class="segmented">' +
           '<button type="button" class="seg-btn' + (state.reviewFilter !== "errors" ? " is-active" : "") + '" data-action="review-filter" data-filter="all">Todos</button>' +
-          '<button type="button" class="seg-btn' + (state.reviewFilter === "errors" ? " is-active" : "") + '" data-action="review-filter" data-filter="errors">Só erros</button>' +
+          '<button type="button" class="seg-btn' + (state.reviewFilter === "errors" ? " is-active" : "") + '" data-action="review-filter" data-filter="errors">Só capivaradas/erros</button>' +
         '</div>' +
       '</div>';
 
@@ -2243,15 +2350,15 @@
   }
 
   function viewRevisao() {
-    var counts = state.counts || {};
-    var done = Number(counts.done || (state.reviewGames || []).length || 0);
+    var games = state.reviewGames || [];
+    var done = games.length || Number((state.dashboard && state.dashboard.games_in_period) || 0);
     var payload = state.reviewPayload;
     return '' +
-      pageHead("Partida a partida", "Revisão", "Abra uma partida, veja o tabuleiro e pule direto para os erros.", "") +
+      pageHead("Partida a partida", "Revisão", periodBasis(state.dashboard || { period: state.period, games_in_period: done }) + " Abra uma partida e pule direto para os erros.", "") +
       demoBanner() +
       '<div class="review-layout">' +
         '<aside class="card review-games-panel">' +
-          '<div class="section-head"><div><h3>Partidas</h3><p>' + esc(done) + ' analisada(s)</p></div>' + icon("book") + '</div>' +
+          '<div class="section-head"><div><h3>Partidas</h3><p>' + esc(done) + ' no período · ' + esc(periodLabel(state.period)) + '</p></div>' + icon("book") + '</div>' +
           renderReviewGameList() +
         '</aside>' +
         renderReviewMain(payload) +
@@ -2295,7 +2402,7 @@
     }
 
     return '' +
-      pageHead("Repetição espaçada", "Treino", "As posições em que você errou voltam até você acertar de memória.", '<button type="button" class="btn btn-secondary btn-sm" data-action="drills-reload">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
+      pageHead("Repetição espaçada", "Treino", periodBasis(state.dashboard || { period: state.period }) + " Treine primeiro os erros que mais custaram pontos.", '<button type="button" class="btn btn-secondary btn-sm" data-action="drills-reload">' + icon("sync", "ico-sm") + 'Atualizar</button>') +
       demoBanner() +
       '<div class="stat-grid">' +
         statCard("Na fila", String(due), "posições para agora", "clock", true) +
@@ -2515,12 +2622,17 @@
         label: label
       });
     } catch (error) {
-      board = window.TMM_BOARD.create(host, {
-        fen: FALLBACK_FOCUS_FEN,
-        orientation: "black",
-        interactive: false,
-        label: label
-      });
+      try {
+        board = window.TMM_BOARD.create(host, {
+          fen: FALLBACK_FOCUS_FEN,
+          orientation: "black",
+          interactive: false,
+          label: label
+        });
+      } catch (err) {
+        host.innerHTML = '<div class="muted" style="padding:16px">Não foi possível mostrar este tabuleiro.</div>';
+        return;
+      }
     }
 
     var arrows = [];
@@ -2528,47 +2640,59 @@
     var best = arrowFromUci(host.getAttribute("data-best"), "green");
     if (played) arrows.push(played);
     if (best) arrows.push(best);
-    board.setArrows(arrows);
+    try { board.setArrows(arrows); } catch (err) {}
     board.el.classList.add("is-mini");
   }
 
   function mountReviewBoard(host) {
-    var fen = host.getAttribute("data-fen") || FALLBACK_FOCUS_FEN;
+    var rawFen = host.getAttribute("data-fen") || "";
     var orientation = host.getAttribute("data-orientation") === "black" ? "black" : "white";
+    var fen = rawFen || FALLBACK_FOCUS_FEN;
+
+    function createBoard(fenValue) {
+      return window.TMM_BOARD.create(host, {
+        fen: fenValue,
+        orientation: orientation,
+        interactive: false,
+        label: "Posição da partida"
+      });
+    }
+
     var board;
     try {
-      board = window.TMM_BOARD.create(host, {
-        fen: fen,
-        orientation: orientation,
-        interactive: false,
-        label: "Posição da partida"
-      });
+      board = createBoard(fen);
     } catch (error) {
-      board = window.TMM_BOARD.create(host, {
-        fen: FALLBACK_FOCUS_FEN,
-        orientation: orientation,
-        interactive: false,
-        label: "Posição da partida"
-      });
+      try {
+        board = createBoard(FALLBACK_FOCUS_FEN);
+      } catch (err) {
+        host.innerHTML = '<div class="muted" style="padding:16px">Não foi possível mostrar este tabuleiro.</div>';
+        return;
+      }
     }
-    var from = host.getAttribute("data-last-from") || "";
-    var to = host.getAttribute("data-last-to") || "";
+
+    var from = (host.getAttribute("data-last-from") || "").toLowerCase();
+    var to = (host.getAttribute("data-last-to") || "").toLowerCase();
     if (/^[a-h][1-8]$/.test(from) && /^[a-h][1-8]$/.test(to)) {
-      board.setLastMove({ from: from, to: to });
+      try { board.setLastMove({ from: from, to: to }); } catch (err) {}
     }
+
+    var playedUci = (host.getAttribute("data-played-uci") || "").toLowerCase();
+    var bestUci = (host.getAttribute("data-best-uci") || "").toLowerCase();
     var arrows = [];
-    var played = arrowFromUci(host.getAttribute("data-played-uci"), "red");
-    var best = arrowFromUci(host.getAttribute("data-best-uci"), "green");
+    var played = arrowFromUci(playedUci, "red");
+    var best = arrowFromUci(bestUci, "green");
     if (played) arrows.push(played);
-    if (best) arrows.push(best);
-    if (arrows.length) board.setArrows(arrows);
+    if (best && bestUci !== playedUci) arrows.push(best);
+    if (arrows.length) {
+      try { board.setArrows(arrows); } catch (err) {}
+    }
   }
 
   function mountDrillBoard(host) {
     var drill = currentDrill();
     if (!drill) return;
     var fen = host.getAttribute("data-fen") || drill.fen || FALLBACK_FOCUS_FEN;
-    var orientation = host.getAttribute("data-orientation") || drill.orientation || "white";
+    var orientation = host.getAttribute("data-orientation") === "black" ? "black" : "white";
     var answered = !!state.drillAnswer;
     var interactive = !answered && !state.drillSubmitting;
     var board;
@@ -2581,13 +2705,59 @@
         label: "Exercício: escolha o melhor lance"
       });
     } catch (error) {
-      return;
+      try {
+        board = window.TMM_BOARD.create(host, {
+          fen: FALLBACK_FOCUS_FEN,
+          orientation: orientation,
+          interactive: false,
+          label: "Exercício: escolha o melhor lance"
+        });
+      } catch (err) {
+        host.innerHTML = '<div class="muted" style="padding:16px">Não foi possível mostrar este tabuleiro.</div>';
+        return;
+      }
     }
 
     if (interactive) {
       board.onMove(function (move) {
         if (!move || !move.from || !move.to) return;
-        var uci = String(move.from) + String(move.to) + (move.promotion || "");
+        var base = (String(move.from) + String(move.to)).toLowerCase();
+        var promo = String(move.promotion || "").toLowerCase();
+        var uci = base + (promo ? promo : "");
+        var legal = Array.isArray(drill.legal_moves) ? drill.legal_moves : null;
+
+        if (legal && legal.length) {
+          if (legal.indexOf(uci) === -1) {
+            // O board pode enviar promoção "q" por padrão mesmo em lances normais.
+            if (promo && legal.indexOf(base) !== -1) {
+              uci = base;
+            } else {
+              // Tenta casar como promoção (ex.: a7a8q)
+              var match = null;
+              for (var i = 0; i < legal.length; i++) {
+                if (legal[i] === base || legal[i].indexOf(base) === 0) { match = legal[i]; break; }
+              }
+              if (match) {
+                uci = match;
+              } else {
+                toast("Lance inválido nesta posição.", "error");
+                try {
+                  board.setPosition(fen);
+                  board.setArrows([]);
+                  board.setLastMove(null);
+                } catch (err) {}
+                return;
+              }
+            }
+          }
+        } else {
+          // Sem lista legal local: não anexe promoção "q" cegamente.
+          var toRank = base.charAt(3);
+          var fromRank = base.charAt(1);
+          var looksPromo = (toRank === "8" || toRank === "1") && (fromRank === "7" || fromRank === "2");
+          uci = looksPromo ? (base + (promo || "q")) : base;
+        }
+
         answerCurrentDrill(uci);
       });
     }
@@ -2602,12 +2772,14 @@
         arrows.push(tried);
       }
       if (sol) arrows.push(sol);
-      if (arrows.length) board.setArrows(arrows);
+      if (arrows.length) {
+        try { board.setArrows(arrows); } catch (err) {}
+      }
       // destaca casas do lance solução
       if (answer.solution_uci) {
         var s = String(answer.solution_uci).toLowerCase();
         if (/^[a-h][1-8][a-h][1-8]/.test(s)) {
-          board.setLastMove({ from: s.slice(0, 2), to: s.slice(2, 4) });
+          try { board.setLastMove({ from: s.slice(0, 2), to: s.slice(2, 4) }); } catch (err) {}
         }
       }
     }
@@ -2634,9 +2806,16 @@
     state.page = page;
     appEl.innerHTML = renderShell(page, VIEWS[page]());
     mountWidgets();
-    maybeLoadMelhorias(page);
-    maybeLoadReview(page);
-    maybeLoadTreino(page);
+    if (state.profile && !state.demo) {
+      maybeLoadDashboard(page);
+      maybeLoadMelhorias(page);
+      maybeLoadReview(page);
+      maybeLoadTreino(page);
+    } else if (state.demo) {
+      maybeLoadMelhorias(page);
+      maybeLoadReview(page);
+      maybeLoadTreino(page);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -2663,7 +2842,7 @@
     state.dashboardLoading = true;
     state.dashboardError = "";
     try {
-      state.dashboard = await TMM_API.get("/api/dashboard");
+      state.dashboard = await TMM_API.get(withPeriod("/api/dashboard"));
     } catch (error) {
       state.dashboardError = error.message || "Não consegui carregar suas partidas.";
     } finally {
@@ -2683,7 +2862,7 @@
     state.dashboardError = "";
     render();
     try {
-      state.dashboard = await TMM_API.get("/api/dashboard");
+      state.dashboard = await TMM_API.get(withPeriod("/api/dashboard"));
     } catch (error) {
       state.dashboardError = error.message || "Não consegui carregar suas partidas.";
     } finally {
@@ -2711,8 +2890,20 @@
       return;
     }
     try {
-      var data = await TMM_API.get("/api/games?limit=60");
+      var data = await TMM_API.get(withPeriod("/api/games", { limit: 60 }));
       state.reviewGames = (data && data.games) || [];
+      if (state.reviewSelectedId) {
+        var found = false;
+        for (var i = 0; i < state.reviewGames.length; i++) {
+          if (Number(state.reviewGames[i].id) === Number(state.reviewSelectedId)) { found = true; break; }
+        }
+        if (!found) {
+          state.reviewSelectedId = state.reviewGames.length ? state.reviewGames[0].id : null;
+          state.reviewPayload = null;
+          state.reviewPly = null;
+          state.reviewError = "";
+        }
+      }
     } catch (error) {
       state.reviewGamesError = error.message || "Não consegui carregar as partidas.";
     } finally {
@@ -2850,20 +3041,28 @@
       toast("Nenhum erro marcado nesta partida.");
       return;
     }
+    // Sinal > volume: navega por capivaradas/erros primeiro; se não houver, usa os demais.
+    var severe = events.filter(function (e) { return e.severity === "blunder" || e.severity === "mistake"; });
+    var pool = severe.length ? severe : events;
     var cur = Number(state.reviewPly || 0);
     var target = null;
     if (direction > 0) {
-      for (var i = 0; i < events.length; i++) {
-        if (Number(events[i].ply) > cur) { target = events[i]; break; }
+      for (var i = 0; i < pool.length; i++) {
+        if (Number(pool[i].ply) > cur) { target = pool[i]; break; }
       }
-      if (!target) target = events[0];
+      if (!target) target = pool[0];
     } else {
-      for (var j = events.length - 1; j >= 0; j--) {
-        if (Number(events[j].ply) < cur) { target = events[j]; break; }
+      for (var j = pool.length - 1; j >= 0; j--) {
+        if (Number(pool[j].ply) < cur) { target = pool[j]; break; }
       }
-      if (!target) target = events[events.length - 1];
+      if (!target) target = pool[pool.length - 1];
+    }
+    if (severe.length && pool === severe && !severe.some(function(e){ return Number(e.ply) === Number(target.ply); })) {
+      // fallback defensivo
+      target = events[0];
     }
     setReviewPly(target.ply);
+    if (!severe.length) toast("Sem capivaradas/erros: navegando pelos outros lances marcados.");
   }
 
   function scrollReviewMoveIntoView(ply) {
@@ -2898,7 +3097,7 @@
       return;
     }
     try {
-      var data = await TMM_API.get("/api/patterns");
+      var data = await TMM_API.get(withPeriod("/api/patterns"));
       state.patterns = data.patterns || [];
       state.patternSpotlight = data.spotlight || null;
       state.patternsGames = Number(data.games || 0);
@@ -2940,8 +3139,9 @@
       return;
     }
     try {
-      var url = "/api/openings" + (filter === "all" ? "" : "?color=" + encodeURIComponent(filter));
-      var data = await TMM_API.get(url);
+      var params = { };
+      if (filter && filter !== "all") params.color = filter;
+      var data = await TMM_API.get(withPeriod("/api/openings", params));
       state.openings = data.openings || [];
       state.openingsGames = Number(data.games || 0);
       state.openingsTotals = data.totals || {};
@@ -2973,6 +3173,17 @@
     state.reviewPayload = null;
     state.reviewError = "";
     state.reviewPly = null;
+  }
+
+  function invalidateDrills() {
+    state.drills = [];
+    state.drillsStats = null;
+    state.drillsLoading = false;
+    state.drillsError = "";
+    state.drillIndex = 0;
+    state.drillAnswer = null;
+    state.drillSubmitting = false;
+    state.drillSelectedUci = "";
   }
 
   function maybeLoadMelhorias(page) {
@@ -3016,7 +3227,7 @@
       return;
     }
     try {
-      var data = await TMM_API.get("/api/drills?limit=20");
+      var data = await TMM_API.get(withPeriod("/api/drills", { limit: 20 }));
       state.drills = (data && data.drills) || [];
       state.drillsStats = (data && data.stats) || null;
       state.drillIndex = 0;
@@ -3044,7 +3255,16 @@
       state.drillAnswer = result;
       if (result && result.stats) state.drillsStats = result.stats;
     } catch (error) {
-      toast(error.message || "Não consegui enviar sua resposta.", "error");
+      var msg = error && error.message ? error.message : "Não consegui enviar sua resposta.";
+      // Se o exercício foi removido/recriado (ex.: reanálise/limpeza/mudança de período), recarrega a fila.
+      if (/exerc[ií]cio n[ãa]o encontrado/i.test(msg) || (error && error.status === 404)) {
+        toast("Esse exercício foi atualizado. Recarreguei sua fila.", "warn");
+        invalidateDrills();
+        render();
+        loadDrills(true);
+        return;
+      }
+      toast(msg, "error");
     } finally {
       state.drillSubmitting = false;
     }
@@ -3069,6 +3289,47 @@
     if (page !== "treino" || !state.profile) return;
     if (!state.drillsStats && !state.drillsLoading && !state.drillsError && (!state.drills || !state.drills.length)) {
       window.setTimeout(function () { loadDrills(false); }, 0);
+    }
+  }
+
+  function maybeLoadDashboard(page) {
+    if ((page !== "inicio" && page !== "melhorias" && page !== "revisao" && page !== "treino") || !state.profile) return;
+    if (!state.dashboard && !state.dashboardLoading && !state.dashboardError) {
+      window.setTimeout(function () { fetchDashboard().then(function(){ render(); }); }, 0);
+    }
+  }
+
+  async function loadPageData(page, opts) {
+    var force = !!(opts && opts.force);
+    if (!state.profile || state.demo) {
+      if (page === "inicio" && state.demo) await fetchDashboard();
+      return;
+    }
+    if (page === "inicio") {
+      await fetchDashboard();
+      render();
+      return;
+    }
+    if (page === "melhorias") {
+      await fetchDashboard();
+      if (state.dashboard && state.dashboard.empty) { render(); return; }
+      if ((force || state.patterns === null) && !state.patternsLoading) loadPatterns();
+      if ((force || state.openings === null) && !state.openingsLoading) loadOpenings();
+      render();
+      return;
+    }
+    if (page === "revisao") {
+      await fetchDashboard();
+      await loadReviewGames(!!force);
+      render();
+      await openReviewPage();
+      return;
+    }
+    if (page === "treino") {
+      await fetchDashboard();
+      if (force || !state.drillsStats) await loadDrills(true);
+      else render();
+      return;
     }
   }
 
@@ -3217,11 +3478,12 @@
         await fetchDashboard();
         invalidateMelhorias();
         invalidateReview();
+        invalidateDrills();
         render();
         toast((res && res.message) || ("Sincronização concluída. " + ((res && res.imported) || 0) + " nova(s)."));
         // se análise começou, poll leve
         var polls = 0;
-        var t = setInterval(async function(){ polls++; try{ await refresh(); await fetchDashboard(); invalidateMelhorias(); invalidateReview(); render(); }catch(e){} if(polls>=20) clearInterval(t); }, 4000);
+        var t = setInterval(async function(){ polls++; try{ await refresh(); await fetchDashboard(); invalidateMelhorias(); invalidateReview(); invalidateDrills(); render(); }catch(e){} if(polls>=20) clearInterval(t); }, 4000);
       } else {
         toast("Sincronização iniciada.");
         pollSync(0);
@@ -3248,6 +3510,7 @@
           state.dashboardStale = false;
           invalidateMelhorias();
           invalidateReview();
+          invalidateDrills();
           await fetchDashboard();
           render();
         }
@@ -3365,6 +3628,7 @@
       state.dashboardStale = true;
       invalidateMelhorias();
       invalidateReview();
+      invalidateDrills();
       await refresh();
     } catch (error) {
       toast(error.message || "Não consegui iniciar a reanálise.", "error");
@@ -3378,6 +3642,7 @@
     if (state.demo) {
       toast("Análise limpa (demo).");
       state.counts = Object.assign({}, state.counts, { events: 0, moves: 0, drills: 0, done: 0, pending: state.counts.games || 0 });
+      invalidateDrills();
       render();
       return;
     }
@@ -3391,6 +3656,7 @@
       state.dashboard = null;
       invalidateMelhorias();
       invalidateReview();
+      invalidateDrills();
       await refresh();
       await fetchDashboard();
     } catch (error) {
@@ -3411,6 +3677,7 @@
       state.dashboard = null;
       invalidateMelhorias();
       invalidateReview();
+      invalidateDrills();
       state.booted = true;
       render();
       toast("Conta de demonstração desconectada.");
@@ -3424,6 +3691,7 @@
       state.dashboardStale = false;
       invalidateMelhorias();
       invalidateReview();
+      invalidateDrills();
       render();
       toast("Conta desconectada.");
     } catch (error) {
@@ -3492,6 +3760,22 @@
     }
   });
 
+  document.addEventListener("change", function (event) {
+    var el = event.target.closest("[data-action]");
+    if (!el) return;
+    var action = el.getAttribute("data-action");
+    if (action === "set-period") {
+      var next = String(el.value || "3m");
+      if (next === state.period) return;
+      state.period = next;
+      savePeriod(next);
+      invalidatePeriodData();
+      render();
+      loadPageData(state.page, { force: true });
+      return;
+    }
+  });
+
   document.addEventListener("click", function (event) {
     var el = event.target.closest("[data-action]");
     if (!el) return;
@@ -3537,8 +3821,7 @@
       event.preventDefault();
       invalidateMelhorias();
       toast("Atualizando padrões e aberturas...");
-      loadPatterns();
-      loadOpenings();
+      loadPageData("melhorias", { force: true });
       return;
     }
     if (action === "select-pattern") {
@@ -3650,10 +3933,7 @@
     }
     if (action === "drills-reload") {
       event.preventDefault();
-      state.drills = [];
-      state.drillsStats = null;
-      state.drillAnswer = null;
-      state.drillIndex = 0;
+      invalidateDrills();
       loadDrills(true);
       return;
     }

@@ -33,6 +33,9 @@
     }
     if (!response.ok) {
       var detail = (data && (data.detail || data.error || data.message)) || response.statusText;
+      if (detail && typeof detail === "object") {
+        detail = detail.message || detail.error || JSON.stringify(detail);
+      }
       throw new Error(detail || "Erro na API local.");
     }
     return data;

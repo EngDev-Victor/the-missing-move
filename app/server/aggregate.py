@@ -35,8 +35,59 @@ CLOCK_BUCKETS = [
 ]
 
 
-def _all_results() -> list[dict[str, Any]]:
-    return db.load_results()
+DEFAULT_PERIOD = "3m"
+PERIOD_OPTIONS = [
+    {"key": "last", "label": "Última partida"},
+    {"key": "month", "label": "Este mês"},
+    {"key": "30d", "label": "Últimos 30 dias"},
+    {"key": "3m", "label": "Últimos 3 meses"},
+    {"key": "6m", "label": "Últimos 6 meses"},
+    {"key": "12m", "label": "Últimos 12 meses"},
+    {"key": "all", "label": "Todo o período"},
+]
+
+
+def _normalize_period(period: str | None) -> str:
+    allowed = {item["key"] for item in PERIOD_OPTIONS}
+    value = str(period or DEFAULT_PERIOD).strip().lower()
+    aliases = {
+        "": DEFAULT_PERIOD,
+        "default": DEFAULT_PERIOD,
+        "ultima": "last",
+        "última": "last",
+        "last_game": "last",
+        "latest": "last",
+        "this_month": "month",
+        "mes": "month",
+        "mês": "month",
+        "30": "30d",
+        "90d": "3m",
+        "180d": "6m",
+        "365d": "12m",
+        "1y": "12m",
+    }
+    value = aliases.get(value, value)
+    return value if value in allowed else DEFAULT_PERIOD
+
+
+def _period_meta(period: str | None, *, results: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    key = _normalize_period(period)
+    label = next((item["label"] for item in PERIOD_OPTIONS if item["key"] == key), "Últimos 3 meses")
+    meta: dict[str, Any] = {
+        "period": key,
+        "period_label": label,
+        "period_options": PERIOD_OPTIONS,
+    }
+    if results is not None:
+        dates = [str(r.get("date") or "")[:10] for r in results if str(r.get("date") or "")[:10]]
+        meta["date_from"] = min(dates) if dates else ""
+        meta["date_to"] = max(dates) if dates else ""
+        meta["games_in_period"] = len(results)
+    return meta
+
+
+def _all_results(period: str | None = None) -> list[dict[str, Any]]:
+    return db.load_results(period=_normalize_period(period))
 
 
 def _all_events(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -183,31 +234,52 @@ def _pattern_card(
 
 
 def _spotlight(events: list[dict[str, Any]], total_cost: float) -> dict[str, Any] | None:
-    for motif in ("knight_fork_king_rook", "knight_fork_king_queen", "knight_fork"):
-        selected = [event for event in events if event.get("motif") == motif]
-        if not selected:
-            continue
-        cost = sum(float(event.get("wp_loss") or 0) for event in selected)
-        openings = Counter(event.get("opening") or "Sem abertura" for event in selected)
-        return {
-            "key": f"motif:{motif}",
-            "label": MOTIF_LABEL.get(motif, motif),
-            "count": len(selected),
-            "cost_wp": round(cost, 3),
-            "share": round(cost / total_cost, 4) if total_cost else 0.0,
-            "games": len({event.get("game_id") for event in selected}),
-            "top_opening": openings.most_common(1)[0][0] if openings else "",
-            "example": build_lesson(
-                sorted(selected, key=lambda event: -float(event.get("wp_loss") or 0))[0]
-            ),
-        }
-    return None
+    if not events:
+        return None
+    # Sinal > volume: prioriza capivaradas e erros (maior custo), sem esconder os demais.
+    severe = [e for e in events if e.get("severity") in ("blunder", "mistake")]
+    pool = severe or list(events)
+    top = sorted(
+        pool,
+        key=lambda e: (
+            0 if e.get("severity") == "blunder" else 1 if e.get("severity") == "mistake" else 2,
+            -float(e.get("wp_loss") or 0),
+        ),
+    )[0]
+    top_tag = top.get("primary_tag") or top.get("tag") or "other"
+    top_motif = str(top.get("motif") or "")
+    selected = _events_for_key(events, f"motif:{top_motif}" if top_motif else top_tag) or [top]
+    cost = sum(float(event.get("wp_loss") or 0) for event in selected)
+    openings = Counter(event.get("opening") or "Sem abertura" for event in selected)
+    label = HUMAN_LABEL.get(top_tag, top_tag)
+    if top_motif.startswith("knight_fork"):
+        label = "Garfo de cavalo (rei + torre)"
+    return {
+        "key": f"motif:{top_motif}" if top_motif else top_tag,
+        "label": label,
+        "count": len(selected),
+        "cost_wp": round(cost, 3),
+        "share": round(cost / total_cost, 4) if total_cost else 0.0,
+        "games": len({event.get("game_id") for event in selected}),
+        "top_opening": openings.most_common(1)[0][0] if openings else "",
+        "severity_focus": top.get("severity"),
+        "example": build_lesson(
+            sorted(selected, key=lambda event: -float(event.get("wp_loss") or 0))[0]
+        ),
+    }
 
 
-def patterns_payload() -> dict[str, Any]:
-    results = _all_results()
+def patterns_payload(period: str | None = None) -> dict[str, Any]:
+    period = _normalize_period(period)
+    results = _all_results(period)
     if not results:
-        return {"patterns": [], "spotlight": None, "games": 0, "total_cost": 0.0}
+        return {
+            "patterns": [],
+            "spotlight": None,
+            "games": 0,
+            "total_cost": 0.0,
+            **_period_meta(period, results=[]),
+        }
     data = build_report_data(results, db.profile()["username"] if db.profile() else "?")
     events = data["events"]
     n_games = data["games"]
@@ -243,11 +315,13 @@ def patterns_payload() -> dict[str, Any]:
         "games": n_games,
         "total_cost": round(total_cost, 3),
         "player_moves": data["player_moves"],
+        **_period_meta(period, results=results),
     }
 
 
-def pattern_detail(key: str) -> dict[str, Any] | None:
-    results = _all_results()
+def pattern_detail(key: str, period: str | None = None) -> dict[str, Any] | None:
+    period = _normalize_period(period)
+    results = _all_results(period)
     if not results:
         return None
     data = build_report_data(results, db.profile()["username"] if db.profile() else "?")
@@ -297,15 +371,17 @@ def pattern_detail(key: str) -> dict[str, Any] | None:
         ],
         limit=1,
     )
+    card.update(_period_meta(period, results=results))
     return card
 
 
-def openings_payload(color: str | None = None) -> dict[str, Any]:
-    results = _all_results()
+def openings_payload(color: str | None = None, period: str | None = None) -> dict[str, Any]:
+    period = _normalize_period(period)
+    results = _all_results(period)
     if color in ("white", "black"):
         results = [result for result in results if result.get("player_color") == color]
     if not results:
-        return {"openings": [], "games": 0, "totals": {}}
+        return {"openings": [], "games": 0, "totals": {}, **_period_meta(period, results=[])}
 
     grouped: dict[str, dict[str, Any]] = {}
     for result in results:
@@ -393,11 +469,13 @@ def openings_payload(color: str | None = None) -> dict[str, Any]:
             "wins": total_wins,
             "win_rate": round(total_wins / total_games, 4) if total_games else 0.0,
         },
+        **_period_meta(period, results=results),
     }
 
 
-def progress_payload() -> dict[str, Any]:
-    points = db.progress_points()
+def progress_payload(period: str | None = None) -> dict[str, Any]:
+    period = _normalize_period(period)
+    points = db.progress_points(period)
     out = []
     window: list[float] = []
     for index, point in enumerate(points, 1):
@@ -434,6 +512,7 @@ def progress_payload() -> dict[str, Any]:
             "tmm_now": last,
             "tmm_delta": round(last - first, 1),
         },
+        **_period_meta(period),
     }
 
 
@@ -474,10 +553,11 @@ def _defeats(results: list[dict[str, Any]], flags: dict[str, Any]) -> dict[str, 
     }
 
 
-def dashboard_payload() -> dict[str, Any]:
-    results = _all_results()
+def dashboard_payload(period: str | None = None) -> dict[str, Any]:
+    period = _normalize_period(period)
+    results = _all_results(period)
     profile = db.profile() or {}
-    counts = db.counts()
+    counts = db.counts(period)
     sync = {
         "status": db.get_meta("sync_status", "idle"),
         "message": db.get_meta("sync_message", ""),
@@ -486,16 +566,18 @@ def dashboard_payload() -> dict[str, Any]:
         "running": db.get_meta("sync_status", "idle") == "running",
         "new": db.get_meta("sync_new", 0),
     }
+    period_meta = _period_meta(period, results=results)
     if not results:
         return {
             "empty": True,
             "profile": profile,
             "counts": counts,
             "sync": sync,
-            "progress": progress_payload(),
+            "progress": progress_payload(period),
             "patterns": [],
             "spotlight": None,
             "openings": [],
+            **period_meta,
         }
 
     data = build_report_data(results, profile.get("username") or "?")
@@ -507,7 +589,7 @@ def dashboard_payload() -> dict[str, Any]:
         int(rating),
         data["acpl_wp"],
     )
-    patterns = patterns_payload()
+    patterns = patterns_payload(period)
     spotlight = patterns.get("spotlight")
     recent = []
     for result in sorted(
@@ -540,7 +622,7 @@ def dashboard_payload() -> dict[str, Any]:
             }
         )
 
-    openings = openings_payload()
+    openings = openings_payload(period=period)
     return {
         "empty": False,
         "player": data["player"],
@@ -572,7 +654,7 @@ def dashboard_payload() -> dict[str, Any]:
         "spotlight": spotlight,
         "openings": openings.get("openings", [])[:4],
         "defeats": _defeats(results, data["flags"]),
-        "progress": progress_payload(),
+        "progress": progress_payload(period),
         "recent": recent,
         "lesson": (
             patterns.get("patterns", [])[0]["lesson"]
@@ -585,6 +667,7 @@ def dashboard_payload() -> dict[str, Any]:
                 data["events"], key=lambda event: -float(event.get("wp_loss") or 0)
             )[:3]
         ],
+        **period_meta,
     }
 
 
@@ -673,18 +756,32 @@ def _drill_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _drill_stats() -> dict[str, Any]:
+def _drill_stats(period: str | None = None) -> dict[str, Any]:
+    period = _normalize_period(period)
+    where, params, bounds = db._period_filter_clause(period, alias="g", done_only=False)
+    period_sql = (" AND " + where[6:]) if where.startswith("WHERE ") else ""
     with db.db() as conn:
         row = conn.execute(
-            "SELECT COUNT(*) AS total, "
-            "SUM(CASE WHEN due_at <= ? THEN 1 ELSE 0 END) AS due, "
-            "SUM(CASE WHEN streak >= 3 THEN 1 ELSE 0 END) AS learned, "
-            "SUM(attempts) AS attempts, SUM(correct) AS correct "
-            "FROM drills",
-            (db.now_iso(),),
+            f"""
+            SELECT COUNT(*) AS total,
+                   SUM(CASE WHEN d.due_at <= ? THEN 1 ELSE 0 END) AS due,
+                   SUM(CASE WHEN d.streak >= 3 THEN 1 ELSE 0 END) AS learned,
+                   SUM(d.attempts) AS attempts, SUM(d.correct) AS correct
+            FROM drills d
+            JOIN games g ON g.id=d.game_id
+            WHERE 1=1 {period_sql}
+            """,
+            [db.now_iso(), *params],
         ).fetchone()
         _by_motif = conn.execute(
-            "SELECT motif, COUNT(*) AS n FROM drills WHERE motif != '' GROUP BY motif"
+            f"""
+            SELECT d.motif, COUNT(*) AS n
+            FROM drills d
+            JOIN games g ON g.id=d.game_id
+            WHERE d.motif != '' {period_sql}
+            GROUP BY d.motif
+            """,
+            params,
         ).fetchall()
     total = int(row["total"] or 0)
     attempts = int(row["attempts"] or 0)
@@ -697,6 +794,7 @@ def _drill_stats() -> dict[str, Any]:
         "correct": correct,
         "accuracy": round(correct / attempts, 4) if attempts else 0.0,
         "motifs": {item["motif"]: item["n"] for item in _by_motif},
+        **_period_meta(period),
     }
 
 
@@ -705,16 +803,20 @@ def drills_payload(
     limit: int = 20,
     tag: str | None = None,
     motif: str | None = None,
+    period: str | None = None,
 ) -> dict[str, Any]:
-    params: list[Any] = [db.now_iso()]
-    where = ["d.due_at <= ?"]
+    period = _normalize_period(period)
+    where, params, bounds = db._period_filter_clause(period, alias="g", done_only=False)
+    period_sql = (" AND " + where[6:]) if where.startswith("WHERE ") else ""
+    base_params: list[Any] = [db.now_iso(), *params]
+    clauses = ["d.due_at <= ?"]
     if tag:
-        where.append("(d.tag=? OR d.motif=?)")
-        params.extend([tag, tag])
+        clauses.append("(d.tag=? OR d.motif=?)")
+        base_params.extend([tag, tag])
     if motif:
-        where.append("d.motif=?")
-        params.append(motif)
-    clause = " AND ".join(where)
+        clauses.append("d.motif=?")
+        base_params.append(motif)
+    clause = " AND ".join(clauses) + period_sql
     limit = max(1, min(50, int(limit)))
     with db.db() as conn:
         rows = conn.execute(
@@ -728,16 +830,31 @@ def drills_payload(
             JOIN events e ON e.id=d.event_id
             JOIN games g ON g.id=d.game_id
             WHERE {clause}
-            ORDER BY d.due_at, d.id
+            ORDER BY
+                CASE e.severity WHEN 'blunder' THEN 0 WHEN 'mistake' THEN 1 WHEN 'inaccuracy' THEN 2 ELSE 3 END,
+                e.wp_loss DESC,
+                d.due_at,
+                d.id
             LIMIT ?
             """,
-            [*params, limit],
+            [*base_params, limit],
         ).fetchall()
         next_row = conn.execute(
-            "SELECT due_at FROM drills ORDER BY due_at LIMIT 1"
+            f"""
+            SELECT d.due_at
+            FROM drills d JOIN games g ON g.id=d.game_id
+            WHERE 1=1 {period_sql}
+            ORDER BY d.due_at LIMIT 1
+            """,
+            params,
         ).fetchone()
         waiting = conn.execute(
-            f"SELECT COUNT(*) AS n FROM drills d WHERE {clause}", params
+            f"""
+            SELECT COUNT(*) AS n
+            FROM drills d JOIN games g ON g.id=d.game_id
+            WHERE {clause}
+            """,
+            base_params,
         ).fetchone()["n"]
     drills = []
     for raw in rows:
@@ -750,12 +867,13 @@ def drills_payload(
         "drills": drills,
         "total_waiting": int(waiting or 0),
         "next_due": next_row["due_at"] if next_row else None,
-        "stats": _drill_stats(),
-        "filters": {"tag": tag, "motif": motif},
+        "stats": _drill_stats(period),
+        "filters": {"tag": tag, "motif": motif, "period": period},
+        **_period_meta(period),
     }
 
 
-def answer_drill(drill_id: int, uci: str) -> dict[str, Any] | None:
+def answer_drill(drill_id: int, uci: str, period: str | None = None) -> dict[str, Any] | None:
     with db.db() as conn:
         row = conn.execute(
             """
@@ -823,7 +941,7 @@ def answer_drill(drill_id: int, uci: str) -> dict[str, Any] | None:
         "correct_count": correct_count,
         "next_due": due_text,
         "lesson": lesson,
-        "stats": _drill_stats(),
+        "stats": _drill_stats(period),
     }
 
 
@@ -853,7 +971,7 @@ def settings_payload() -> dict[str, Any]:
 def export_report() -> str:
     from app.report.render import render_report
 
-    results = _all_results()
+    results = _all_results("all")
     if not results:
         raise ValueError("Ainda não há partidas analisadas para exportar.")
     profile = db.profile() or {}

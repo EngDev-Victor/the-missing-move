@@ -163,7 +163,10 @@ def evaluate_game(
             spent = round(max(0.0, before_clock - clock), 2)
 
         phase = phase_of(board)
-        san = board.san(move)
+        try:
+            san = board.san(move)
+        except Exception:
+            san = move.uci()
         loss = wp_loss(info_before.cp_white, info_after.cp_white, mover)
         best_move = info_before.best_move or (info_before.pv[0] if info_before.pv else None)
         best_uci, best_san = _move_label(board, best_move)
@@ -200,20 +203,23 @@ def evaluate_game(
             peak_wp = max(peak_wp, current_wp)
             last_wp = current_wp
 
-            classified = classify_move(
-                ply=row["ply"],
-                move_number=row["move_number"],
-                mover=mover,
-                board_before=board,
-                move=move,
-                board_after=board_after,
-                cp_best_white=info_before.cp_white,
-                cp_played_white=info_after.cp_white,
-                mate_best_white=info_before.mate_white,
-                pv_after=info_after.pv,
-                phase=phase,
-                clock_seconds=clock,
-            )
+            try:
+                classified = classify_move(
+                    ply=row["ply"],
+                    move_number=row["move_number"],
+                    mover=mover,
+                    board_before=board,
+                    move=move,
+                    board_after=board_after,
+                    cp_best_white=info_before.cp_white,
+                    cp_played_white=info_after.cp_white,
+                    mate_best_white=info_before.mate_white,
+                    pv_after=info_after.pv,
+                    phase=phase,
+                    clock_seconds=clock,
+                )
+            except Exception:
+                classified = None
             if classified is not None:
                 events.append(
                     {

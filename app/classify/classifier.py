@@ -94,7 +94,7 @@ def classify_move(
             try:
                 evidence["pv"] = board_after.variation_san(pv_after[:4])
             except Exception:
-                evidence["pv"] = " ".join(move.uci() for move in pv_after[:4])
+                evidence["pv"] = " ".join(getattr(m, "uci", lambda: str(m))() for m in pv_after[:4] if m is not None)
             if pv_hits:
                 confidence = 0.92
         if worst["gain"] >= 200:
@@ -102,20 +102,24 @@ def classify_move(
 
     # 3. Garfo permitido (a resposta do engine cria o garfo)
     if pv_after:
-        reply = pv_after[0]
-        try:
-            after_reply = board_after.copy(stack=False)
-            after_reply.push(reply)
-            targets = fork_targets(after_reply, reply.to_square, board_after.turn)
-        except Exception:
-            targets = []
+        reply = pv_after[0] if pv_after else None
+        after_reply = None
+        targets = []
+        if reply is not None and reply in board_after.legal_moves:
+            try:
+                after_reply = board_after.copy(stack=False)
+                after_reply.push(reply)
+                targets = fork_targets(after_reply, reply.to_square, board_after.turn)
+            except Exception:
+                targets = []
+                after_reply = None
         if len(targets) >= 2 and loss >= 0.10:
             tags.append("fork_allowed")
             attacker = board_after.piece_at(reply.from_square)
             details: list[dict] = []
             for target_name in targets:
                 target_square = chess.parse_square(target_name)
-                victim = after_reply.piece_at(target_square)
+                victim = after_reply.piece_at(target_square) if after_reply is not None else None
                 details.append(
                     {
                         "square": target_name,
@@ -125,9 +129,13 @@ def classify_move(
                         ),
                     }
                 )
+            try:
+                reply_san = board_after.san(reply)
+            except Exception:
+                reply_san = reply.uci()
             fork = {
                 "by": reply.uci(),
-                "san": after_reply.san(reply),
+                "san": reply_san,
                 "from": chess.square_name(reply.from_square),
                 "to": chess.square_name(reply.to_square),
                 "targets": targets,

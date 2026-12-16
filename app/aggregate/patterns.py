@@ -123,7 +123,7 @@ def collapse_curve(results: list[dict]) -> list[dict]:
             for row in result["rows"]:
                 if not row["is_player"]:
                     continue
-                clock = row["clock_seconds"]
+                clock = row.get("clock_seconds", row.get("clock"))
                 if clock is None or row["is_premove"]:
                     continue
                 if low <= clock < high:
@@ -178,10 +178,10 @@ def top_errors(events: list[dict], limit: int = 10) -> list[dict]:
                 "phase": event["phase"],
                 "severity": event["severity"],
                 "wp_loss": event["wp_loss"],
-                "clock": event["clock_seconds"],
+                "clock": event.get("clock_seconds", event.get("clock")),
                 "opponent": event["opponent"],
                 "result": event["result"],
-                "url": event["url"],
+                "url": event.get("url") or event.get("game_url") or "",
                 "confidence": event["confidence"],
             }
         )

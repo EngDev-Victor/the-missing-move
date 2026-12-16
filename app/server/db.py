@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -192,6 +192,72 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def period_bounds(period: str | None = None) -> dict[str, Any]:
+    """Resolve um filtro de período para uso em consultas/listagens.
+
+    Períodos suportados:
+      - last: última partida (importada/analisada)
+      - month: mês atual
+      - 30d: últimos 30 dias
+      - 3m (padrão): últimos 3 meses
+      - 6m / 12m
+      - all: todo o período
+    """
+    p = str(period or "3m").strip().lower()
+    now = datetime.now(timezone.utc)
+    today = now.date()
+    out: dict[str, Any] = {
+        "period": "3m",
+        "label": "Últimos 3 meses",
+        "since_ts": int((now - timedelta(days=91)).timestamp()),
+        "until_ts": None,
+        "last": False,
+    }
+    if p in ("all", "tudo", "sempre"):
+        out.update({"period": "all", "label": "Todo o período", "since_ts": None})
+    elif p in ("last", "ultima", "última", "last_game", "latest"):
+        out.update({"period": "last", "label": "Última partida", "since_ts": None, "last": True})
+    elif p in ("month", "this_month", "mes", "mês", "este_mes"):
+        start = datetime(today.year, today.month, 1, tzinfo=timezone.utc)
+        out.update({"period": "month", "label": "Este mês", "since_ts": int(start.timestamp())})
+    elif p in ("30d", "30", "30days"):
+        out.update({"period": "30d", "label": "Últimos 30 dias", "since_ts": int((now - timedelta(days=30)).timestamp())})
+    elif p in ("6m", "180d"):
+        out.update({"period": "6m", "label": "Últimos 6 meses", "since_ts": int((now - timedelta(days=182)).timestamp())})
+    elif p in ("12m", "365d", "1y", "ano"):
+        out.update({"period": "12m", "label": "Últimos 12 meses", "since_ts": int((now - timedelta(days=365)).timestamp())})
+    elif p in ("3m", "90d", "default"):
+        pass
+    else:
+        # fallback seguro para padrão do produto
+        pass
+    return out
+
+
+def latest_game_id(*, done_only: bool = False) -> int | None:
+    where = "WHERE status='done'" if done_only else ""
+    with db() as conn:
+        row = conn.execute(
+            f"SELECT id FROM games {where} ORDER BY COALESCE(end_time,0) DESC, id DESC LIMIT 1"
+        ).fetchone()
+    return int(row["id"]) if row else None
+
+
+def resolve_period_game_id(period: str | None = None, *, done_only: bool = False) -> dict[str, Any]:
+    bounds = period_bounds(period)
+    game_id = None
+    if bounds["last"]:
+        # Prefer latest analyzed game; fall back to latest imported game.
+        game_id = latest_game_id(done_only=True)
+        if game_id is None:
+            game_id = latest_game_id(done_only=False)
+        # If caller explicitly asked for done_only context and there is no done game, keep None.
+        if done_only and latest_game_id(done_only=True) is None:
+            game_id = None
+    bounds["game_id"] = game_id
+    return bounds
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
@@ -372,15 +438,72 @@ def delete_profile() -> None:
 # ---------------------------------------------------------------------------
 
 
-def counts() -> dict[str, int]:
+def _period_filter_clause(
+    period: str | None = None,
+    *,
+    alias: str = "g",
+    done_only: bool = False,
+    date_col: str = "end_time",
+) -> tuple[str, list[Any], dict[str, Any]]:
+    bounds = resolve_period_game_id(period, done_only=done_only)
+    clauses: list[str] = []
+    params: list[Any] = []
+    if done_only:
+        clauses.append(f"{alias}.status='done'")
+    if bounds.get("game_id"):
+        clauses.append(f"{alias}.id=?")
+        params.append(bounds["game_id"])
+    else:
+        since = bounds.get("since_ts")
+        if since is not None:
+            clauses.append(f"COALESCE({alias}.{date_col},0) >= ?")
+            params.append(int(since))
+        until = bounds.get("until_ts")
+        if until is not None:
+            clauses.append(f"COALESCE({alias}.{date_col},0) <= ?")
+            params.append(int(until))
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    return where, params, bounds
+
+
+def counts(period: str | None = None) -> dict[str, int]:
+    where, params, bounds = _period_filter_clause(period, alias="g", done_only=False)
     with db() as conn:
         status_rows = conn.execute(
-            "SELECT status, COUNT(*) AS n FROM games GROUP BY status"
+            f"SELECT status, COUNT(*) AS n FROM games g {where} GROUP BY status",
+            params,
         ).fetchall()
-        events = conn.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"]
-        moves = conn.execute("SELECT COUNT(*) AS n FROM moves").fetchone()["n"]
-        drills = conn.execute("SELECT COUNT(*) AS n FROM drills").fetchone()["n"]
-    by_status = {row["status"]: row["n"] for row in status_rows}
+        by_status = {row["status"]: row["n"] for row in status_rows}
+        game_ids = [
+            row["id"]
+            for row in conn.execute(
+                f"SELECT id FROM games g {where}",
+                params,
+            ).fetchall()
+        ]
+        if game_ids:
+            placeholders = ",".join("?" for _ in game_ids)
+            events = conn.execute(
+                f"SELECT COUNT(*) AS n FROM events WHERE game_id IN ({placeholders})",
+                game_ids,
+            ).fetchone()["n"]
+            moves = conn.execute(
+                f"SELECT COUNT(*) AS n FROM moves WHERE game_id IN ({placeholders})",
+                game_ids,
+            ).fetchone()["n"]
+            drills = conn.execute(
+                f"""
+                SELECT COUNT(*) AS n
+                FROM drills d
+                JOIN games g ON g.id=d.game_id
+                {where}
+                """,
+                params,
+            ).fetchone()["n"]
+        else:
+            events = 0
+            moves = 0
+            drills = 0
     total = sum(by_status.values())
     return {
         "games": total,
@@ -391,6 +514,7 @@ def counts() -> dict[str, int]:
         "events": events,
         "moves": moves,
         "drills": drills,
+        "period": bounds.get("period", "3m"),
     }
 
 
@@ -450,6 +574,9 @@ def _row_to_move(row: sqlite3.Row) -> dict[str, Any]:
     move = dict(row)
     move["is_player"] = bool(move.get("is_player"))
     move["is_premove"] = bool(move.get("is_premove"))
+    # Compatibilidade: pipeline usa clock_seconds; o banco guarda como clock.
+    if "clock_seconds" not in move and "clock" in move:
+        move["clock_seconds"] = move.get("clock")
     return move
 
 
@@ -457,17 +584,23 @@ def _row_to_event(row: sqlite3.Row) -> dict[str, Any]:
     event = dict(row)
     event["tags"] = _loads(event.get("tags"), []) or []
     event["evidence"] = _loads(event.get("evidence"), {}) or {}
+    if "clock_seconds" not in event and "clock" in event:
+        event["clock_seconds"] = event.get("clock")
+    if "url" not in event and event.get("game_url"):
+        event["url"] = event.get("game_url")
     return event
 
 
-def load_results() -> list[dict[str, Any]]:
+def load_results(period: str | None = None) -> list[dict[str, Any]]:
     """Reconstroi os objetos usados pelo relatorio/agregacoes."""
+    where, params, _bounds = _period_filter_clause(period, alias="g", done_only=True)
+    order = "ORDER BY COALESCE(g.end_time,0), COALESCE(g.date,''), g.id"
     with db() as conn:
         games = [
             _row_to_game(row)
             for row in conn.execute(
-                "SELECT * FROM games WHERE status='done' "
-                "ORDER BY COALESCE(end_time,0), COALESCE(date,''), id"
+                f"SELECT g.* FROM games g {where} {order}",
+                params,
             ).fetchall()
         ]
         if not games:
@@ -562,30 +695,35 @@ def query_games(
     color: str | None = None,
     opening: str | None = None,
     tag: str | None = None,
+    period: str | None = None,
     limit: int = 40,
     offset: int = 0,
-) -> tuple[list[dict[str, Any]], int]:
-    where: list[str] = []
+) -> tuple[list[dict[str, Any]], int, dict[str, Any]]:
+    where_parts: list[str] = []
     params: list[Any] = []
+    period_where, period_params, bounds = _period_filter_clause(period, alias="g", done_only=False)
+    if period_where.startswith("WHERE "):
+        where_parts.append(period_where[6:])
+        params.extend(period_params)
     if status and status != "all":
-        where.append("g.status = ?")
+        where_parts.append("g.status = ?")
         params.append(status)
     if result and result != "all":
-        where.append("g.result = ?")
+        where_parts.append("g.result = ?")
         params.append(result)
     if color and color in ("white", "black"):
-        where.append("g.player_color = ?")
+        where_parts.append("g.player_color = ?")
         params.append(color)
     if opening:
-        where.append("g.opening LIKE ?")
+        where_parts.append("g.opening LIKE ?")
         params.append(f"%{opening}%")
     if tag:
-        where.append(
+        where_parts.append(
             "EXISTS (SELECT 1 FROM events e WHERE e.game_id=g.id "
             "AND (e.primary_tag=? OR e.motif=?))"
         )
         params.extend([tag, tag])
-    clause = ("WHERE " + " AND ".join(where)) if where else ""
+    clause = ("WHERE " + " AND ".join(where_parts)) if where_parts else ""
     limit = max(1, min(200, int(limit)))
     offset = max(0, int(offset))
 
@@ -609,7 +747,7 @@ def query_games(
             [*params, limit, offset],
         ).fetchall()
     games = [_row_to_game(row) for row in rows]
-    return games, total
+    return games, total, bounds
 
 
 def events_with_games(
@@ -669,22 +807,35 @@ def recent_games(limit: int = 6) -> list[dict[str, Any]]:
     return [_row_to_game(row) for row in rows]
 
 
-def progress_points() -> list[dict[str, Any]]:
+def progress_points(period: str | None = None) -> list[dict[str, Any]]:
+    where, params, _bounds = _period_filter_clause(period, alias="g", done_only=True)
     with db() as conn:
         rows = conn.execute(
-            "SELECT id, date, end_time, opponent, result, player_rating, "
-            "acpl_wp, opening, player_color FROM games WHERE status='done' "
-            "ORDER BY COALESCE(end_time,0), COALESCE(date,''), id"
+            f"""
+            SELECT g.id, g.date, g.end_time, g.opponent, g.result, g.player_rating,
+                   g.acpl_wp, g.opening, g.player_color
+            FROM games g
+            {where}
+            ORDER BY COALESCE(g.end_time,0), COALESCE(g.date,''), g.id
+            """,
+            params,
         ).fetchall()
-        event_rows = conn.execute(
-            """
-            SELECT game_id,
-                   SUM(CASE WHEN severity='blunder' THEN 1 ELSE 0 END) AS blunders,
-                   SUM(CASE WHEN severity='mistake' THEN 1 ELSE 0 END) AS mistakes,
-                   COUNT(*) AS errors,
-                   SUM(wp_loss) AS cost
-            FROM events GROUP BY game_id
-            """
-        ).fetchall()
-    by_game = {row["game_id"]: dict(row) for row in event_rows}
+        game_ids = [row["id"] for row in rows]
+        by_game: dict[int, dict[str, Any]] = {}
+        if game_ids:
+            placeholders = ",".join("?" for _ in game_ids)
+            event_rows = conn.execute(
+                f"""
+                SELECT game_id,
+                       SUM(CASE WHEN severity='blunder' THEN 1 ELSE 0 END) AS blunders,
+                       SUM(CASE WHEN severity='mistake' THEN 1 ELSE 0 END) AS mistakes,
+                       COUNT(*) AS errors,
+                       SUM(wp_loss) AS cost
+                FROM events
+                WHERE game_id IN ({placeholders})
+                GROUP BY game_id
+                """,
+                game_ids,
+            ).fetchall()
+            by_game = {row["game_id"]: dict(row) for row in event_rows}
     return [{**dict(row), **by_game.get(row["id"], {})} for row in rows]
